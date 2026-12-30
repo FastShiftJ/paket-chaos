@@ -41,6 +41,16 @@ function build(kind: PackageKind, broken: boolean) {
       s.cyl(0.1, 0.17, 0.22, C.yellow, { p: [0, -0.05, sz * (z / 2)], s: [1, 1, 0.16] }, 4);
       s.cyl(0.05, 0.05, 0.06, C.yellow, { p: [0, 0.12, sz * (z / 2)], r: [Math.PI / 2, 0, 0], s: [1, 1, 1] }, 10);
     }
+  } else if (kind === 'ticking') {
+    // Dynamitstangen, gelbe Gurte, Wecker obendrauf und an den Seiten
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) s.cyl(0.095, 0.095, x, i % 2 ? '#e8352a' : '#ff5a48', { p: [0, -y / 2 + 0.11 + j * 0.2, -z / 2 + 0.115 + i * 0.15], r: [0, 0, Math.PI / 2] }, 8);
+    for (const e of [-1, 1]) s.box(0.1, y + 0.02, z + 0.02, C.yellow, { p: [e * 0.2, 0, 0] }, 0.03);
+    s.cyl(0.24, 0.24, 0.1, INK, { p: [0, y / 2 + 0.03, 0] }, 16).cyl(0.2, 0.2, 0.12, C.white, { p: [0, y / 2 + 0.04, 0] }, 16);
+    s.box(0.04, 0.03, 0.17, INK, { p: [0, y / 2 + 0.11, -0.07] }, 0.01).box(0.13, 0.03, 0.04, C.red, { p: [0.05, y / 2 + 0.11, 0] }, 0.01);
+    for (const e of [-1, 1]) {
+      s.ball(0.09, C.yellow, { p: [e * 0.17, y / 2 + 0.07, 0.2] }, 1);
+      s.cyl(0.2, 0.2, 0.05, INK, { p: [0, 0.02, e * z / 2], r: [Math.PI / 2, 0, 0] }, 14).cyl(0.16, 0.16, 0.08, C.white, { p: [0, 0.02, e * z / 2], r: [Math.PI / 2, 0, 0] }, 14).box(0.03, 0.13, 0.09, INK, { p: [0, 0.07, e * z / 2] }, 0.01);
+    }
   } else {
     s.box(x, y, z, C.pink, {}, 0.17);
     for (let i = 0; i < 4; i++) {
@@ -89,6 +99,7 @@ export class PackageView {
   private spring = new Spring(5, 0.18);
   private broken = false;
   private seen = 0;
+  private beat = 0;
 
   constructor(readonly pkg: Package) {
     this.body = toonObject(build(pkg.spec.kind, false));
@@ -97,13 +108,19 @@ export class PackageView {
   update(alpha: number, dt: number) {
     const p = this.pkg;
     p.tracked.lerp(alpha, this.root.position, this.root.quaternion);
-    this.root.visible = !(p.state === 'flying' && p.delay > 0 && p.t === 0 && p.tracked.cur.p.y > 5);
+    this.root.visible = p.state !== 'delivered' && p.state !== 'gone' && !(p.state === 'flying' && p.delay > 0 && p.t === 0 && p.tracked.cur.p.y > 5);
     if (p.broken !== this.broken) {
       this.broken = p.broken;
       this.root.remove(this.body);
       this.body = toonObject(build(p.spec.kind, this.broken));
       this.root.add(this.body);
     }
+    // Tickt sichtbar, zum Schluss immer hektischer
+    if (p.fuse !== null && p.state !== 'flying') {
+      const beat = Math.floor(p.fuse * (p.fuse < 5 ? 4 : p.fuse < 12 ? 2 : 1));
+      if (beat !== this.beat) { this.beat = beat; this.spring.v += p.fuse < 12 ? 4.5 : 2.2; }
+    }
+    if (p.dest) this.root.scale.setScalar(1 - 0.75 * p.t * p.t);
     if (p.squash > this.seen) this.spring.v -= p.squash * (p.spec.kind === 'heavy' ? 1.6 : p.spec.kind === 'bouncy' ? 9 : 5);
     p.squash *= Math.exp(-14 * dt); if (p.squash < 0.05) p.squash = 0;
     this.seen = p.squash;

@@ -1,15 +1,9 @@
 import * as THREE from 'three';
 import type { Package } from '../sim/packages';
-import type { PackageKind } from '../sim/tuning';
+import type { Delivery } from '../sim/delivery';
+import { packageIcon, stars } from './icons';
 
 const $ = (id: string) => document.getElementById(id)!;
-const ICON: Record<PackageKind, string> = {
-  normal: '<rect x="5" y="7" width="30" height="24" rx="3" fill="#dca564"/><path d="M20 7v24" stroke-width="0" /><rect x="16.5" y="7" width="7" height="24" fill="#f5dca8" stroke-width="2"/>',
-  fragile: '<rect x="7" y="4" width="26" height="28" rx="3" fill="#dff4ff"/><path d="M15 10h10c0 6-2 9-5 9s-5-3-5-9zM20 19v7M16 26.500h8" fill="#f0412f" stroke-width="2"/>',
-  heavy: '<path d="M10 15h20l5 17H5z" fill="#6b7389"/><circle cx="20" cy="9.500" r="4.500" fill="none"/><path d="M15 25h10" stroke="#ffd02e" stroke-width="4"/>',
-  bouncy: '<rect x="6" y="5" width="28" height="26" rx="9" fill="#ff5fa2"/><circle cx="15" cy="15" r="3.600" fill="#fff" stroke-width="2"/><circle cx="25" cy="15" r="3.600" fill="#fff" stroke-width="2"/><path d="M15 23q5 4 10 0" fill="none"/>',
-};
-
 export class Hud {
   private cards = new Map<number, HTMLElement>();
   private arrows = new Map<number, HTMLElement>();
@@ -23,7 +17,7 @@ export class Hud {
     for (const p of list) {
       const d = document.createElement('div');
       d.className = 'pkg'; d.title = p.spec.label;
-      d.innerHTML = `<svg viewBox="0 0 40 36" fill="none" stroke="#15101c" stroke-width="3" stroke-linejoin="round">${ICON[p.spec.kind]}</svg><i></i>`;
+      d.innerHTML = `${packageIcon(p.spec.kind)}<i></i>${p.fuse !== null ? '<em></em>' : ''}`;
       box.append(d); this.cards.set(p.id, d);
     }
   }
@@ -32,10 +26,19 @@ export class Hud {
     c.classList.remove('bonk'); void c.offsetWidth; c.classList.add('bonk');
   }
 
-  update(list: Package[], kmh: number, canPick: boolean, cam: THREE.Camera, w: number, h: number) {
+  show(id: string, on: boolean) { const e = $(id); if (e.hidden === on) e.hidden = !on; }
+  hint(text: string) { const e = $('hint'); if (e.dataset.t === text) return; e.dataset.t = text; e.hidden = !text; e.textContent = text; }
+  job(d: Delivery, meters: number) {
+    const on = d.phase !== 'idle' && !!d.job; this.show('job', on); if (!on) return;
+    const set = (id: string, t: string) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+    set('job-name', d.target!.name); set('job-dist', d.phase === 'driving' ? (d.atTarget ? 'Hier anhalten!' : `noch ${Math.round(meters / 5) * 5} m`) : d.phase === 'loading' ? 'wird beladen' : 'wird abgeladen');
+    set('job-clock', `${Math.floor(d.time / 60)}:${String(Math.floor(d.time % 60)).padStart(2, '0')}`);
+    const n = d.time <= d.job!.par ? 3 : d.time <= d.job!.par * 1.6 ? 2 : 1, e = $('job-stars'); if (e.dataset.n !== String(n)) { e.dataset.n = String(n); e.innerHTML = stars(n); }
+  }
+
+  update(list: Package[], kmh: number, cam: THREE.Camera, w: number, h: number) {
     const s = Math.round(kmh);
     if (s !== this.last) $('kmh').textContent = String((this.last = s));
-    const pick = $('btn-pick'); if (pick.hidden === canPick) pick.hidden = !canPick;
     for (const p of list) {
       const c = this.cards.get(p.id); if (!c) continue;
       const hp = `${Math.ceil(p.health)}%`;
@@ -43,6 +46,8 @@ export class Hud {
         c.dataset.hp = hp; c.style.setProperty('--hp', hp);
         c.style.setProperty('--hc', p.health > 60 ? 'var(--green)' : p.health > 25 ? 'var(--yellow)' : 'var(--red)');
       }
+      if (p.fuse !== null) { const t = String(Math.ceil(p.fuse)), e = c.querySelector('em')!; if (e.textContent !== t) e.textContent = t; }
+      c.classList.toggle('hot', p.fuse !== null && p.fuse < 10); c.classList.toggle('done', p.state === 'delivered'); c.classList.toggle('gone', p.state === 'gone');
       c.classList.toggle('loose', p.state === 'loose'); c.classList.toggle('broken', p.broken);
       this.arrow(p, cam, w, h);
     }
@@ -51,7 +56,7 @@ export class Hud {
   /** Pfeil über verlorenen Paketen; außerhalb des Bildes klebt er am Rand und zeigt die Richtung */
   private arrow(p: Package, cam: THREE.Camera, w: number, h: number) {
     let a = this.arrows.get(p.id);
-    if (p.state !== 'loose') { if (a) { a.remove(); this.arrows.delete(p.id); } return; }
+    if (p.state !== 'loose' || p.broken) { if (a) { a.remove(); this.arrows.delete(p.id); } return; }
     if (!a) {
       a = document.createElement('div'); a.className = 'arrow';
       a.innerHTML = '<svg viewBox="0 0 40 40"><path d="M13 3h14v15h10L20 37 3 18h10z" fill="#ffd02e" stroke="#15101c" stroke-width="4" stroke-linejoin="round"/></svg>';

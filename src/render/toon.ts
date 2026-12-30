@@ -105,6 +105,29 @@ export class Shape {
   ball(r: number, color: string, at?: Place, detail = 2) {
     return this.add(new THREE.IcosahedronGeometry(r, detail), color, at);
   }
+  /** Quader ohne Rundung: für Fenster und Kleinteile, spart Dreiecke */
+  slab(w: number, h: number, d: number, color: string, at?: Place) { return this.add(new THREE.BoxGeometry(w, h, d), color, at); }
+  /** Satteldach, First entlang x */
+  gable(w: number, h: number, d: number, color: string, at?: Place) {
+    const x = w / 2, z = d / 2, a = [-x, 0, z], b = [x, 0, z], c = [x, 0, -z], e = [-x, 0, -z], f = [-x, h, 0], g = [x, h, 0];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([a, b, g, a, g, f, c, e, f, c, f, g, b, c, g, e, a, f, a, e, c, a, c, b].flat(), 3));
+    geo.computeVertexNormals();
+    return this.add(geo, color, at);
+  }
+  /** Alle Punkte verbiegen (schiefe Häuser) */
+  warp(fn: (v: THREE.Vector3) => void) {
+    const v = new THREE.Vector3();
+    for (const g of this.parts) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); fn(v); p.setXYZ(i, v.x, v.y, v.z); } }
+    return this;
+  }
+  /** Anderen Bausatz gedreht und verschoben übernehmen */
+  append(o: Shape, x: number, y: number, z: number, yaw: number) {
+    const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z), n = new THREE.Matrix3().setFromMatrix4(m);
+    for (const g of o.parts) { g.applyMatrix4(m); (g.attributes.onormal as THREE.BufferAttribute).applyNormalMatrix(n); this.parts.push(g); }
+    return this;
+  }
+  get empty() { return this.parts.length === 0; }
   merge() { return mergeGeometries(this.parts)!; }
 }
 

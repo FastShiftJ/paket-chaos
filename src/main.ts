@@ -1,17 +1,18 @@
 import './ui/style.css';
 import { Game } from './game';
 
-const go = document.getElementById('go') as HTMLButtonElement;
+const go = document.getElementById('go') as HTMLButtonElement, track = document.getElementById('go-track') as HTMLButtonElement;
 Game.create().then(game => {
-  go.disabled = false; go.textContent = 'Los!';
-  const start = () => {
+  go.disabled = false; go.textContent = 'Los!'; track.hidden = false; go.focus({ preventScroll: true });
+  const start = async (level: 'town' | 'track') => {
     if (game.running) return;
-    document.getElementById('start')!.classList.add('gone');
+    go.blur(); track.blur();
     document.getElementById('hud')!.hidden = false;
-    go.blur(); game.start();
+    await game.start(level);
+    document.getElementById('start')!.classList.add('gone');
   };
-  go.addEventListener('click', start);
-  addEventListener('keydown', e => { if (e.code === 'Enter' && !game.running) { e.preventDefault(); start(); } });
+  go.addEventListener('click', () => start('town'));
+  track.addEventListener('click', () => start('track'));
   (window as unknown as { game: Game }).game = game;
 }).catch(err => {
   console.error(err);

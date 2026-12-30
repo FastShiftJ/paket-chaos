@@ -12,6 +12,10 @@ export class ChaseCamera {
   private speed = 0;
   private portrait = 0;
 
+  /** Freier Anteil der Strecke zwischen zwei Punkten (1 = nichts im Weg) */
+  clearance: (a: THREE.Vector3, b: THREE.Vector3) => number = () => 1;
+  private free = 1;
+
   resize(w: number, h: number) {
     this.camera.aspect = w / h;
     this.portrait = THREE.MathUtils.clamp((1.25 - w / h) / 0.75, 0, 1);
@@ -31,10 +35,14 @@ export class ChaseCamera {
     const dist = 8.2 + k * 1.6 + this.portrait * 2.5, h = 5.1 + k * 0.3 + this.portrait * 1.8;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     this.pos.set(p.x - s * dist, Math.max(p.y, 0.3) * 0.7 + h, p.z - c * dist);
+    // Häuser nicht durchfahren: näher heran und dafür höher
+    const eye = new THREE.Vector3(p.x, p.y + 2.2, p.z), f = Math.max(0.22, this.clearance(eye, this.pos) - 0.06);
+    this.free = f < this.free || snap ? f : this.free + (f - this.free) * damp(3, dt);
+    if (this.free < 0.93) { this.pos.lerpVectors(eye, this.pos, this.free); this.pos.y += (1 - this.free) * 3.4; }
     const ahead = 2.4 + k * 1.4;
     this.look.lerp(new THREE.Vector3(p.x + s * ahead, p.y * 0.7 + 0.9, p.z + c * ahead), snap ? 1 : damp(16, dt));
     const cam = this.camera;
-    if (snap) cam.position.copy(this.pos); else cam.position.lerp(this.pos, damp(14, dt));
+    if (snap) cam.position.copy(this.pos); else cam.position.lerp(this.pos, damp(this.free < 0.93 ? 22 : 14, dt));
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
     const q = this.trauma * this.trauma;
     cam.lookAt(this.look);
