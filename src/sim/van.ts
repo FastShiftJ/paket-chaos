@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { BED, GRAVITY, STEP, VAN } from './tuning';
 import { ALL, GROUP, RAPIER, SimEvent, Tracked, clamp, groups } from './world';
-import type { Track } from './track';
+import type { Level } from './level';
 
 export interface DriveInput {
   /** -1 = links, +1 = rechts */
@@ -9,6 +9,8 @@ export interface DriveInput {
   throttle: number;
   brake: number;
   analog: boolean;
+  /** Handbremse: hält den Wagen beim Be- und Entladen */
+  hold?: boolean;
 }
 
 export interface Wheel {
@@ -37,6 +39,9 @@ export class Van {
   airTime = 0;
   upsideDown = 0;
   reversing = false;
+  inWater = 0;
+  /** Wird vor einer Rettung gerufen; die Rückgabe danach. So reist die Ladung mit. */
+  onRescue?: () => () => void;
   /** geglättete lokale Beschleunigung, nur für die Optik */
   readonly accel = new Vector3();
 
@@ -51,8 +56,8 @@ export class Van {
   private skipHit = 10;
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 
-  constructor(private world: RAPIER.World, private track: Track, private emit: (e: SimEvent) => void) {
-    const s = track.spawn;
+  constructor(private world: RAPIER.World, private level: Level, private emit: (e: SimEvent) => void) {
+    const s = level.spawn;
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(s.x, 0.62, s.z)
@@ -157,7 +162,7 @@ export class Van {
       wh.grounded = false;
       if (hit) {
         const hy = p.y + down.y * hit.timeOfImpact;
-        const depth = hy < 0.05 ? this.track.potholeDepth(p.x, p.z) : 0;
+        const depth = hy < 0.05 ? this.level.potholeDepth(p.x, p.z) : 0;
         if (depth > 0.1 && wh.depth <= 0.1 && Math.abs(this.forwardSpeed) > 3) {
           this.emit({ type: 'pothole', pos: contact.set(p.x, 0, p.z).clone(), speed: Math.abs(this.forwardSpeed) });
         }
@@ -201,6 +206,7 @@ export class Van {
       if (v > 0.5) { brake = input.brake; drive = 0; }
       else if (input.throttle === 0) drive = -input.brake * VAN.engineAccel * 0.75 * clamp(1 - (v / -VAN.reverseSpeed) ** 2, 0, 1);
     }
+    if (input.hold) { drive = 0; brake = 1; }
     this.reversing = v < -0.3 && input.brake > 0;
     const mass = VAN.mass / Math.max(groundedCount, 1);
     const cs = Math.cos(this.steer), sn = Math.sin(this.steer);
@@ -228,7 +234,7 @@ export class Van {
       let jLat = -vLat * mass * 0.22;
 
       // Reibungskreis: Gesamtkraft ist durch Radlast begrenzt
-      const offroad = this.track.isOffroad(contact.x, contact.z) ? 0.82 : 1;
+      const offroad = this.level.isOffroad(contact.x, contact.z) ? 0.82 : 1;
       const mu = VAN.grip * offroad * (!wh.front && brake > 0.6 ? VAN.gripRearBrake : 1);
       const maxJ = mu * Math.max(wh.load, quarter * GRAVITY * 0.35) * dt;
       const total = Math.hypot(jLong, jLat);
@@ -287,12 +293,24 @@ export class Van {
     const helpless = this.up.y < 0.35 || this.wheels.filter(w => w.grounded).length < 2;
     this.upsideDown = helpless && this.speed < 1.5 ? this.upsideDown + STEP : 0;
     if (this.upsideDown > 1.4) this.rightUp();
+    this.swim();
+  }
+
+  private swim() {
+    if (!this.level.inWater(this.pos.x, this.pos.z) || this.pos.y > 0.75) { this.inWater = 0; return; }
+    if (this.inWater === 0) this.emit({ type: 'splash', pos: this.pos.clone().setY(0.2), big: true });
+    this.inWater += STEP;
+    this.body.setLinvel({ x: this.vel.x * 0.97, y: this.vel.y, z: this.vel.z * 0.97 }, true);
+    if (this.inWater > 0.9) this.rightUp();
   }
 
   /** Auf den nächsten freien Punkt der Straße stellen, Blick in Fahrtrichtung */
   rightUp() {
-    const s = this.track.safeSpot(this.pos.x, this.pos.z);
-    this.place(s.x, 1.3, s.z, s.yaw);
+    const s = this.level.safeSpot(this.pos.x, this.pos.z, Math.atan2(this.fwd.x, this.fwd.z));
+    const after = this.onRescue?.();
+    this.inWater = 0;
+    this.place(s.x, 0.75, s.z, s.yaw);
+    after?.();
     this.emit({ type: 'righted', pos: this.pos.clone() });
   }
 }

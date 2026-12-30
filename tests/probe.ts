@@ -9,7 +9,7 @@ sim.reset(0);
 for (let i = 0; i < 360; i++) sim.step(idle);
 console.log('Ruhe: y', sim.van.pos.y.toFixed(3), 'len', sim.van.wheels.map(w => w.len.toFixed(2)).join(' '), 'v', sim.van.speed.toFixed(3), sim.packages.list.map(p => p.state + sim.packages.local(p).toArray().map(v => v.toFixed(2))));
 // 2) Beschleunigung + Bremsweg leer
-sim.reset(5); let t = 0, d0 = sim.van.pos.x;
+sim.reset(6); let t = 0, d0 = sim.van.pos.x;
 while (sim.van.forwardSpeed < 14 && t < 20) { sim.step({ ...idle, throttle: 1 }); t += STEP; }
 console.log('0-50 km/h', t.toFixed(2), 's', (sim.van.pos.x - d0).toFixed(0), 'm'); t = 0; d0 = sim.van.pos.x;
 while (sim.van.forwardSpeed > 0.5 && t < 20) { sim.step({ ...idle, brake: 1 }); t += STEP; }

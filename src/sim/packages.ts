@@ -2,8 +2,9 @@ import { Quaternion, Vector3 } from 'three';
 import { BED, GRAVITY, PACKAGES, PackageKind, PackageSpec, STEP } from './tuning';
 import { ALL, GROUP, RAPIER, SimEvent, Tracked, clamp, groups } from './world';
 import type { Van } from './van';
+import type { Level } from './level';
 
-export type PackageState = 'flying' | 'loaded' | 'loose';
+export type PackageState = 'flying' | 'loaded' | 'loose' | 'delivered' | 'gone';
 
 export class Package {
   readonly tracked: Tracked;
@@ -22,6 +23,10 @@ export class Package {
   readonly from = new Vector3();
   readonly fromQ = new Quaternion();
   readonly slot = new Vector3();
+  /** gesetzt = fliegt zum Kunden statt auf die Ladefläche */
+  dest: Vector3 | null = null;
+  /** Restzeit des Zünders in Sekunden, null = tickt nicht */
+  fuse: number | null = null;
 
   constructor(world: RAPIER.World, readonly id: number, kind: PackageKind) {
     this.spec = PACKAGES[kind];
@@ -47,6 +52,8 @@ export const PICKUP_SPEED = 3;
 
 export class PackageManager {
   readonly list: Package[] = [];
+  /** Zünder laufen nur während der Fahrt */
+  ticking = true;
   private nextId = 1;
   private inv = new Quaternion();
   private tmp = new Vector3();
@@ -54,9 +61,10 @@ export class PackageManager {
   constructor(
     private world: RAPIER.World,
     private van: Van,
+    private level: Level,
     private emit: (e: SimEvent) => void,
     private random: () => number,
-  ) {}
+  ) { van.onRescue = () => this.carry(); }
 
   clear() {
     for (const p of this.list) this.world.removeRigidBody(p.tracked.body);
@@ -64,10 +72,11 @@ export class PackageManager {
   }
 
   /** Neue Ladung: Pakete plumpsen nacheinander auf die Ladefläche */
-  load(kinds: PackageKind[]) {
+  load(kinds: PackageKind[], fuse = 45) {
     this.clear();
     kinds.forEach((k, i) => {
       const p = new Package(this.world, this.nextId++, k);
+      if (k === 'ticking') p.fuse = fuse;
       this.list.push(p);
       this.findSlot(p);
       p.from.copy(p.slot).add(this.tmp.set((this.random() - 0.5) * 2, 7, -1.5));
@@ -109,7 +118,7 @@ export class PackageManager {
   }
 
   pickable(p: Package) {
-    if (p.state !== 'loose') return false;
+    if (p.state !== 'loose' || p.broken) return false;
     return p.tracked.cur.p.distanceTo(this.van.pos) < PICKUP_RADIUS;
   }
 
@@ -122,7 +131,7 @@ export class PackageManager {
     let n = 0;
     for (const p of this.list) if (this.pickable(p)) {
       this.findSlot(p);
-      p.state = 'flying'; p.t = 0; p.delay = n * 0.14;
+      p.state = 'flying'; p.dest = null; p.t = 0; p.delay = n * 0.14;
       p.from.copy(p.tracked.cur.p); p.fromQ.copy(p.tracked.cur.q);
       p.tracked.body.setEnabled(false);
       n++;
@@ -130,8 +139,68 @@ export class PackageManager {
     return n;
   }
 
+  /** Alles von der Ladefläche zum Kunden werfen */
+  deliver(door: { x: number; y: number; z: number }) {
+    let n = 0;
+    for (const p of this.list) if (p.state === 'loaded') {
+      p.state = 'flying'; p.dest = new Vector3(door.x, door.y, door.z); p.t = 0; p.delay = 0.25 + n * 0.32;
+      p.from.copy(p.tracked.cur.p); p.fromQ.copy(p.tracked.cur.q);
+      p.tracked.body.setEnabled(false); n++;
+    }
+    return n;
+  }
+
+  /** Ladung bleibt bei einer Rettung relativ zum Wagen liegen */
+  private carry() {
+    const inv = this.van.quat.clone().invert();
+    const keep = this.van.up.y > 0.5 ? this.list.filter(p => p.state === 'loaded').map(p => ({ p, l: this.local(p), q: inv.clone().multiply(p.tracked.cur.q) })) : [];
+    return () => {
+      for (const { p, l, q } of keep) {
+        const b = p.tracked.body;
+        b.setTranslation(this.van.toWorld(l, new Vector3()), true); b.setRotation(this.van.quat.clone().multiply(q), true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        p.tracked.snap(); p.grace = 0.8;
+      }
+    };
+  }
+
+  private burn(p: Package) {
+    if (p.fuse === null || p.state === 'flying') return;
+    p.fuse -= STEP;
+    if (p.fuse <= 0) this.explode(p);
+  }
+
+  explode(p: Package) {
+    const c = p.tracked.cur.p.clone(), R = 4.6;
+    p.fuse = null; p.health = 0; p.state = 'gone'; p.tracked.body.setEnabled(false);
+    for (const o of this.list) {
+      if (o.state !== 'loaded' && o.state !== 'loose') continue;
+      const d = o.tracked.cur.p.clone().sub(c), k = 1 - d.length() / R;
+      if (k <= 0) continue;
+      d.normalize().multiplyScalar(4.5 * k); d.y = 3 + 4 * k;
+      const m = o.spec.mass; o.tracked.body.applyImpulse({ x: d.x * m, y: d.y * m, z: d.z * m }, true);
+      o.health = clamp(o.health - 55 * k, 0, 100); o.grace = 0.1; o.squash = 1;
+      if (o.health <= 0) this.emit({ type: 'packageBroken', pos: o.tracked.cur.p.clone(), id: o.id });
+    }
+    const k = 1 - this.van.pos.distanceTo(c) / R;
+    if (k > 0) { const m = this.van.body.mass(); this.van.body.applyImpulseAtPoint({ x: 0, y: -2.6 * k * m * 0.4, z: 0 }, c, true); this.van.body.applyImpulse({ x: 0, y: 3.2 * k * m, z: 0 }, true); }
+    this.emit({ type: 'explosion', pos: c, id: p.id });
+  }
+
+  private splash(p: Package) {
+    const c = p.tracked.cur.p;
+    if (c.y > 0.55 || !this.level.inWater(c.x, c.z)) return;
+    this.emit({ type: 'splash', pos: c.clone(), big: false });
+    const s = this.level.safeSpot(c.x, c.z), b = p.tracked.body;
+    b.setTranslation({ x: s.x + (this.random() - 0.5) * 3, y: 1.4, z: s.z + (this.random() - 0.5) * 3 }, true);
+    b.setLinvel({ x: 0, y: 1, z: 0 }, true); b.setAngvel({ x: 1, y: 2, z: 0 }, true);
+    p.tracked.snap(); p.health = clamp(p.health - 20, 0, 100); p.grace = 0.6; p.squash = 1;
+    if (p.state === 'loaded') p.state = 'loose', this.emit({ type: 'packageLost', pos: p.tracked.cur.p.clone(), id: p.id });
+  }
+
   preStep() {
     for (const p of this.list) {
+      if (p.state === 'delivered' || p.state === 'gone') continue;
       const b = p.tracked.body;
       if (p.state === 'flying') { this.fly(p); continue; }
       if (p.spec.kind === 'bouncy' && !p.broken) this.hop(p);
@@ -145,11 +214,12 @@ export class PackageManager {
     p.t = Math.min(1, p.t + STEP / p.dur);
     const b = p.tracked.body, e = p.t * p.t * (3 - 2 * p.t);
     // Ziel liegt etwas über dem Stellplatz, damit das Paket sichtbar hineinplumpst
-    const target = this.van.toWorld(this.tmp.copy(p.slot).setY(p.slot.y + 0.25), new Vector3());
+    const target = p.dest ?? this.van.toWorld(this.tmp.copy(p.slot).setY(p.slot.y + 0.25), new Vector3());
     const pos = new Vector3().lerpVectors(p.from, target, e);
     pos.y += Math.sin(p.t * Math.PI) * 2.2;
     const q = p.fromQ.clone().slerp(this.van.quat, e);
     b.setTranslation(pos, false); b.setRotation(q, false);
+    if (p.t >= 1 && p.dest) { p.state = 'delivered'; p.fuse = null; this.emit({ type: 'packageDelivered', pos, id: p.id }); return; }
     if (p.t >= 1) {
       b.setEnabled(true);
       const vv = this.van.body.velocityAtPoint(pos);
@@ -180,8 +250,11 @@ export class PackageManager {
   postStep() {
     const d = new Vector3();
     for (const p of this.list) {
+      if (p.state === 'delivered' || p.state === 'gone') continue;
       p.tracked.push();
-      if (p.state === 'flying') continue;
+      if (this.ticking) this.burn(p);
+      if (p.state === 'flying' || !p.tracked.body.isEnabled()) continue;
+      this.splash(p);
       const b = p.tracked.body;
       p.grace = Math.max(0, p.grace - STEP);
       if (!b.isSleeping()) {
@@ -207,7 +280,7 @@ export class PackageManager {
         p.offTime -= STEP;
         if (p.offTime < -0.6) p.state = 'loaded', p.offTime = 0;
       }
-      if (p.tracked.cur.p.y < -10) b.setTranslation({ x: 0, y: 3, z: -35 }, true);
+      if (p.tracked.cur.p.y < -10) { const s = this.level.safeSpot(p.tracked.cur.p.x, p.tracked.cur.p.z); b.setTranslation({ x: s.x, y: 2, z: s.z }, true); };
     }
   }
 }

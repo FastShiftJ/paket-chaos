@@ -50,11 +50,11 @@ export const BED = {
   zMin: -2.45,
   zMax: 0.62,
   floorY: 0.25,
-  wallHeight: 0.27,
+  wallHeight: 0.22,
   friction: 0.5,
 };
 
-export type PackageKind = 'normal' | 'fragile' | 'heavy' | 'bouncy';
+export type PackageKind = 'normal' | 'fragile' | 'heavy' | 'bouncy' | 'ticking';
 
 export interface PackageSpec {
   kind: PackageKind;
@@ -94,6 +94,12 @@ export const PACKAGES: Record<PackageKind, PackageSpec> = {
     mass: 8, friction: 0.5, restitution: 0.78,
     damageFrom: 5.5, damagePerSpeed: 5,
   },
+  ticking: {
+    kind: 'ticking', label: 'Tickend',
+    size: { x: 0.68, y: 0.62, z: 0.68 },
+    mass: 18, friction: 0.45, restitution: 0.1,
+    damageFrom: 2.6, damagePerSpeed: 7,
+  },
 };
 
 export const LOADS: { name: string; items: PackageKind[] }[] = [
@@ -102,5 +108,6 @@ export const LOADS: { name: string; items: PackageKind[] }[] = [
   { name: 'Porzellan', items: ['fragile', 'fragile', 'fragile', 'fragile'] },
   { name: 'Hüpfburg', items: ['bouncy', 'bouncy', 'bouncy', 'bouncy', 'bouncy'] },
   { name: 'Schwertransport', items: ['heavy', 'heavy', 'heavy', 'heavy'] },
+  { name: 'Zeitbomben', items: ['ticking', 'ticking', 'normal', 'normal'] },
   { name: 'Leer', items: [] },
 ];

@@ -4,7 +4,7 @@ import { GRAVITY, STEP } from './tuning';
 
 export { RAPIER };
 
-export const GROUP = { STATIC: 1, VAN: 2, PACKAGE: 4, PROP: 8 } as const;
+export const GROUP = { STATIC: 1, VAN: 2, PACKAGE: 4, PROP: 8, BUILDING: 16 } as const;
 export const groups = (member: number, filter: number) => ((member << 16) | filter) >>> 0;
 export const ALL = 0xffff;
 
@@ -18,6 +18,11 @@ export type SimEvent =
   | { type: 'packageLost'; pos: Vector3; id: number }
   | { type: 'packageLoaded'; pos: Vector3; id: number }
   | { type: 'propHit'; pos: Vector3; speed: number }
+  | { type: 'packageDelivered'; pos: Vector3; id: number }
+  | { type: 'explosion'; pos: Vector3; id: number }
+  | { type: 'splash'; pos: Vector3; big: boolean }
+  | { type: 'gooseHit'; pos: Vector3 }
+  | { type: 'gooseScare'; pos: Vector3 }
   | { type: 'righted'; pos: Vector3 };
 
 export interface Pose { p: Vector3; q: Quaternion }

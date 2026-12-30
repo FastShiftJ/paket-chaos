@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Simulation } from '../src/sim/sim';
 import { rng } from '../src/sim/world';
-import { BOUNDS } from '../src/sim/track';
+const BOUNDS = { x: 99, z: 52 };
 /** Je 4 Spielminuten wildes Herumgedrücke: nichts darf explodieren, im Boden versinken oder dauerhaft festhängen. */
 test.concurrent.each([11, 22, 33])('Zufallsfahrer %i', async seed => {
   const s = await Simulation.create(seed), r = rng(seed); s.reset(seed % 5);
