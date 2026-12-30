@@ -95,6 +95,7 @@ export class Game {
     this.scene.background = this.sky();
     this.scene.add(new THREE.HemisphereLight('#ffffff', '#ffe2c4', 1.45), this.sun, this.sun.target);
     this.levelView = this.inTown ? new TownView(this.scene, sim, sim.props) : new TrackView(this.scene, sim.track, sim.props);
+    this.levelView.eye = this.cam.camera;
     this.vanView = new VanView(sim.van); this.scene.add(this.vanView.root);
     this.puffs = new Puffs(this.scene); this.pkgViews = [];
     const g = groups(ALL, GROUP.BUILDING), dir = new THREE.Vector3();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { C, INK, Shape, ToonInstances, toonObject } from './toon';
+import { C, INK, Shape, ToonInstances, scatter, toonObject } from './toon';
 import { LevelView, blobs, buffer, rects, signTexture } from './levelView';
 import { client, goose, house, landmark } from './buildings';
 import type { Prop } from '../sim/props';
@@ -144,9 +144,8 @@ export class TownView extends LevelView {
     const B = this.town.bounds, spots: [number, number, number][] = [];
     for (let x = -B.x; x < B.x; x += 6) for (const z of [-B.z, B.z]) if (!inRect(RIVER, x + 3, z, 2.6)) spots.push([x + 3, z, 0]);
     for (let z = -B.z; z < B.z; z += 6) for (const x of [-B.x, B.x]) spots.push([x, z + 3, Math.PI / 2]);
-    const hedge = new ToonInstances(this.scene, new Shape().box(6.1, 1.8, 1.5, C.greenDark, { p: [0, 0.9, 0] }, 0.35).ball(0.6, '#57bd3f', { p: [-1.6, 1.6, 0.3], s: [1.5, 0.7, 1] }, 1).ball(0.5, '#57bd3f', { p: [1.4, 1.65, -0.2], s: [1.6, 0.7, 1] }, 1).merge(), spots.length);
-    const m = new THREE.Matrix4();
-    spots.forEach(([x, z, a], i) => hedge.set(i, m.makeRotationY(a).setPosition(x, 0, z))); hedge.commit();
+    const hedge = new Shape().box(6.1, 1.8, 1.5, C.greenDark, { p: [0, 0.9, 0] }, 0.35).ball(0.6, '#57bd3f', { p: [-1.6, 1.6, 0.3], s: [1.5, 0.7, 1] }, 1).ball(0.5, '#57bd3f', { p: [1.4, 1.65, -0.2], s: [1.6, 0.7, 1] }, 1).merge();
+    scatter(this.scene, hedge, spots.map(([x, z, a]) => new THREE.Matrix4().makeRotationY(a).setPosition(x, 0, z)));
     // Entenboot im Teich, Warnschilder an der kaputten Brücke
     const misc = new Shape();
     for (const [x, f] of [[-10.5, -Math.PI / 2], [22.5, Math.PI / 2]] as const) {

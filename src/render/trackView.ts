@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { C, INK, Shape, ToonInstances, toonObject } from './toon';
+import { C, INK, Shape, scatter, toonObject } from './toon';
 import { LevelView, blobs, buffer, rects, signTexture } from './levelView';
 import { ROAD_WIDTH, Track } from '../sim/track';
 import type { Prop } from '../sim/props';
@@ -52,16 +52,15 @@ export class TrackView extends LevelView {
   }
 
   private scenery() {
-    const scene = this.scene, B = this.track.bounds, m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const scene = this.scene, B = this.track.bounds, q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     // Reifenstapel als Streckenbegrenzung
     const spots: [number, number][] = [];
     for (let x = -B.x; x <= B.x; x += 3) spots.push([x, -B.z], [x, B.z]);
     for (let z = -B.z + 3; z < B.z; z += 3) spots.push([-B.x, z], [B.x, z]);
     const stack = (c: string) => new Shape().cyl(0.85, 0.85, 0.42, '#332e40', { p: [0, 0.21, 0] }, 10).cyl(0.85, 0.85, 0.42, c, { p: [0.1, 0.63, 0.05] }, 10).cyl(0.85, 0.85, 0.42, '#332e40', { p: [-0.05, 1.05, 0] }, 10).merge();
     [C.white, C.red].forEach((c, k) => {
-      const list = spots.filter((_, i) => i % 2 === k), inst = new ToonInstances(scene, stack(c), list.length);
-      list.forEach(([x, z], i) => inst.set(i, m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, x + z), new THREE.Vector3(1, 1, 1))));
-      inst.commit();
+      const list = spots.filter((_, i) => i % 2 === k);
+      scatter(scene, stack(c), list.map(([x, z]) => new THREE.Matrix4().makeRotationFromQuaternion(q.setFromAxisAngle(up, x + z)).setPosition(x, 0, z)));
     });
     // Startbogen
     const arch = new Shape();

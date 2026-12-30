@@ -153,7 +153,22 @@ export class ToonInstances {
     parent.add(this.fill, this.line);
   }
   set(i: number, m: THREE.Matrix4) { this.fill.setMatrixAt(i, m); }
+  set count(n: number) { this.fill.count = this.line.count = n; }
   commit() { this.fill.instanceMatrix.needsUpdate = true; }
+}
+
+/** Unbewegte Objekte, nach Feldern gebündelt: Was außerhalb des Bildes liegt, wird gar nicht erst gezeichnet. */
+export function scatter(parent: THREE.Object3D, geo: THREE.BufferGeometry, places: THREE.Matrix4[], cell = 48) {
+  const cells = new Map<string, THREE.Matrix4[]>();
+  for (const m of places) {
+    const k = `${Math.floor(m.elements[12] / cell)},${Math.floor(m.elements[14] / cell)}`;
+    const list = cells.get(k); if (list) list.push(m); else cells.set(k, [m]);
+  }
+  for (const list of cells.values()) {
+    const inst = new ToonInstances(parent, geo, list.length);
+    list.forEach((m, i) => inst.set(i, m)); inst.commit();
+    inst.fill.frustumCulled = inst.line.frustumCulled = true;
+  }
 }
 
 /** Gedämpfte Feder für alles, was wackeln soll */

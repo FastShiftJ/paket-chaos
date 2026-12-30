@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { C, INK, Shape, ToonInstances, groundMesh, toonObject } from './toon';
+import { C, INK, Shape, ToonInstances, groundMesh, scatter, toonObject } from './toon';
 import type { Level, PropKind } from '../sim/level';
 import type { Prop } from '../sim/props';
 import { rng } from '../sim/world';
@@ -116,7 +116,7 @@ export abstract class LevelView {
   }
 
   private trees() {
-    const t = this.level, scene = this.scene, m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const t = this.level, scene = this.scene, q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const leaf = new THREE.SphereGeometry(1, 12, 9);
     const kinds = [
       new Shape().cyl(0.26, 0.4, 2, C.woodDark, { p: [0, 1, 0] }, 8).add(leaf, C.greenDark, { p: [0, 3, 0], s: 1.55 }).ball(1.1, '#57bd3f', { p: [0.75, 3.9, 0.3] }, 1).ball(0.95, C.greenDark, { p: [-0.9, 3.7, -0.3] }, 1),
@@ -125,9 +125,7 @@ export abstract class LevelView {
     ];
     kinds.forEach((shape, k) => {
       const list = t.trees.filter(x => x.kind === k);
-      const inst = new ToonInstances(scene, shape.merge(), list.length);
-      list.forEach((tr, i) => inst.set(i, m.compose(new THREE.Vector3(tr.x, 0, tr.z), q.setFromAxisAngle(up, tr.x * 3), new THREE.Vector3(tr.scale, tr.scale, tr.scale))));
-      inst.commit();
+      scatter(scene, shape.merge(), list.map(tr => new THREE.Matrix4().compose(new THREE.Vector3(tr.x, 0, tr.z), q.setFromAxisAngle(up, tr.x * 3), new THREE.Vector3(tr.scale, tr.scale, tr.scale))));
     });
   }
 
@@ -201,9 +199,21 @@ export abstract class LevelView {
   private p = new THREE.Vector3();
   private q = new THREE.Quaternion();
   private one = new THREE.Vector3(1, 1, 1);
+  private frustum = new THREE.Frustum();
+  private ball = new THREE.Sphere(new THREE.Vector3(), 9);
+  /** Kamera, für die gezeichnet wird; ohne sie bleibt alles sichtbar */
+  eye: THREE.Camera | null = null;
   update(alpha: number, _dt: number, _time: number) {
+    if (this.eye) { this.eye.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(this.eye.projectionMatrix, this.eye.matrixWorldInverse)); }
     for (const { props, inst } of this.propSets) {
-      props.forEach((pr, i) => { pr.tracked.lerp(alpha, this.p, this.q); inst.set(i, this.m.compose(this.p, this.q, this.one)); });
+      let n = 0;
+      for (const pr of props) {
+        pr.tracked.lerp(alpha, this.p, this.q);
+        // großzügiger Radius, damit Schatten vom Bildrand nicht aufploppen
+        this.ball.center.copy(this.p); if (this.eye && !this.frustum.intersectsSphere(this.ball)) continue;
+        inst.set(n++, this.m.compose(this.p, this.q, this.one));
+      }
+      inst.count = n;
       inst.commit();
     }
   }
