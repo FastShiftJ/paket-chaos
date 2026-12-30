@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Paket-Chaos</title>
+<meta name="claude:search" content="Paket-Chaos ist ein 3D-Fahrspiel im Comic-Stil. Man steuert einen klapprigen orangefarbenen Lieferwagen über eine Teststrecke mit Schlaglöchern, Schanze und Bodenwellen und versucht, die lose geladenen Pakete heil auf der offenen Ladefläche zu halten. Spielbar mit Tastatur oder Touch. Physikspiel, Lieferspiel, driving game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ff7a1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='22' rx='4' fill='%23ff7a1a' stroke='%2315101c' stroke-width='3'/%3E%3Cpath d='M16 6v22' stroke='%23fff1d6' stroke-width='5'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="view" aria-label="Spielansicht"></canvas>
+<div id="comic" aria-hidden="true"></div>
+<div id="arrows" aria-hidden="true"></div>
+
+<div id="hud" hidden>
+  <div id="cargo" aria-label="Ladung"></div>
+  <div id="tools">
+    <button id="btn-load" class="chip" title="Andere Ladung (L)"><small>Ladung</small><b id="load-name"></b></button>
+    <button id="btn-reset" class="chip round" title="Neu starten (R)" aria-label="Neu starten"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M17.5 2.5v5h-5" /></svg></button>
+  </div>
+  <button id="btn-pick" hidden><b>Aufladen!</b><kbd>E</kbd></button>
+  <div id="speed"><b id="kmh">0</b><small>km/h</small></div>
+  <div id="touch" hidden>
+    <div id="stick"><i></i><u></u></div>
+    <button id="t-brake" aria-label="Bremse und rückwärts"><b>Bremse</b></button>
+    <button id="t-gas" aria-label="Gas"><b>Gas</b></button>
+  </div>
+</div>
+
+<div id="start">
+  <div class="card">
+    <h1><span>Paket</span><span>Chaos</span></h1>
+    <p id="lead">Halte die Ladung auf der Ladefläche. Sanft fahren hilft. Rasen macht mehr Spaß.</p>
+    <dl id="keys">
+      <div><dt><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd></dt><dd>Gas, Bremse und rückwärts</dd></div>
+      <div><dt><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></dt><dd>Lenken</dd></div>
+      <div><dt><kbd>E</kbd></dt><dd>Verlorene Pakete aufladen</dd></div>
+      <div><dt><kbd>L</kbd> <kbd>R</kbd></dt><dd>Ladung wechseln, neu starten</dd></div>
+    </dl>
+    <button id="go" disabled>Lädt …</button>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
