@@ -17,16 +17,16 @@ export interface Job {
 const rep = (k: PackageKind, n: number) => Array<PackageKind>(n).fill(k);
 
 export const JOBS: Job[] = [
-  { id: 'mehl', to: 'bakery', title: 'Mehl für Bert', text: 'Vier Kartons Mehl. Bert staubt schon vor Ungeduld.', items: rep('normal', 4), par: 20, pay: 15, unlock: 0 },
-  { id: 'service', to: 'villa', title: 'Omas gutes Service', text: 'Das Porzellan hat zwei Kriege überlebt. Deine Fahrt bitte auch.', items: ['fragile', 'fragile', 'normal'], par: 32, pay: 26, unlock: 0 },
-  { id: 'hanteln', to: 'site', title: 'Ganz leichte Fracht', text: 'Horst sagt, das sei nicht schwer. Horst lügt.', items: ['heavy', 'heavy', 'heavy'], par: 34, pay: 28, unlock: 1 },
-  { id: 'flummis', to: 'circus', title: 'Flummi-Alarm', text: 'Die Clowns warten auf ihre Hüpfkisten. Die Kisten warten auf niemanden.', items: rep('bouncy', 4), par: 34, pay: 26, unlock: 2 },
-  { id: 'probe', to: 'lab', title: 'Eilige Probe', text: 'Es tickt. Dr. Knall findet das völlig normal.', items: ['ticking', 'normal', 'normal'], par: 40, fuse: 56, pay: 32, unlock: 4 },
-  { id: 'torte', to: 'bakery', title: 'Hochzeitstorte', text: 'Fünf Stockwerke Sahne, einzeln verpackt. Wackeln verboten.', items: rep('fragile', 5), par: 20, pay: 24, unlock: 6 },
-  { id: 'umzug', to: 'villa', title: 'Oma sortiert aus', text: 'Klavier, Vasen und ein Karton, der sich bewegt.', items: ['heavy', 'fragile', 'fragile', 'bouncy', 'normal', 'normal'], par: 34, pay: 22, unlock: 8 },
-  { id: 'kanone', to: 'circus', title: 'Die lebende Kanonenkugel', text: 'Zwei Zünder, zwei Kugeln, eine Vorstellung um acht.', items: ['ticking', 'heavy', 'ticking', 'heavy'], par: 35, fuse: 48, pay: 38, unlock: 10 },
-  { id: 'dynamit', to: 'site', title: 'Sprengung um zwölf', text: 'Horst braucht das pünktlich. Und an einem Stück.', items: ['ticking', 'ticking', 'ticking', 'normal'], par: 34, fuse: 46, pay: 42, unlock: 13 },
-  { id: 'chaos', to: 'lab', title: 'Das volle Chaos', text: 'Alles auf einmal. Dr. Knall nennt es Wissenschaft.', items: ['heavy', 'ticking', 'fragile', 'bouncy', 'fragile', 'bouncy', 'normal', 'normal'], par: 42, fuse: 60, pay: 36, unlock: 16 },
+  { id: 'mehl', to: 'bakery', title: 'Mehl für Bert', text: 'Vier Kartons Mehl. Bert staubt schon vor Ungeduld.', items: rep('normal', 4), par: 16, pay: 15, unlock: 0 },
+  { id: 'service', to: 'villa', title: 'Omas gutes Service', text: 'Das Porzellan hat zwei Kriege überlebt. Deine Fahrt bitte auch.', items: ['fragile', 'fragile', 'normal'], par: 25, pay: 26, unlock: 0 },
+  { id: 'hanteln', to: 'site', title: 'Ganz leichte Fracht', text: 'Horst sagt, das sei nicht schwer. Horst lügt.', items: ['heavy', 'heavy', 'heavy'], par: 27, pay: 28, unlock: 1 },
+  { id: 'flummis', to: 'circus', title: 'Flummi-Alarm', text: 'Die Clowns warten auf ihre Hüpfkisten. Die Kisten warten auf niemanden.', items: rep('bouncy', 4), par: 28, pay: 26, unlock: 2 },
+  { id: 'probe', to: 'lab', title: 'Eilige Probe', text: 'Es tickt. Dr. Knall findet das völlig normal.', items: ['ticking', 'normal', 'normal'], par: 32, fuse: 44, pay: 32, unlock: 4 },
+  { id: 'torte', to: 'bakery', title: 'Hochzeitstorte', text: 'Fünf Stockwerke Sahne, einzeln verpackt. Wackeln verboten.', items: rep('fragile', 5), par: 17, pay: 24, unlock: 6 },
+  { id: 'umzug', to: 'villa', title: 'Oma sortiert aus', text: 'Klavier, Vasen und ein Karton, der sich bewegt.', items: ['heavy', 'fragile', 'fragile', 'bouncy', 'normal', 'normal'], par: 27, pay: 22, unlock: 8 },
+  { id: 'kanone', to: 'circus', title: 'Die lebende Kanonenkugel', text: 'Zwei Zünder, zwei Kugeln, eine Vorstellung um acht.', items: ['ticking', 'heavy', 'ticking', 'heavy'], par: 28, fuse: 38, pay: 38, unlock: 10 },
+  { id: 'dynamit', to: 'site', title: 'Sprengung um zwölf', text: 'Horst braucht das pünktlich. Und an einem Stück.', items: ['ticking', 'ticking', 'ticking', 'normal'], par: 27, fuse: 37, pay: 42, unlock: 13 },
+  { id: 'chaos', to: 'lab', title: 'Das volle Chaos', text: 'Alles auf einmal. Dr. Knall nennt es Wissenschaft.', items: ['heavy', 'ticking', 'fragile', 'bouncy', 'fragile', 'bouncy', 'normal', 'normal'], par: 34, fuse: 46, pay: 36, unlock: 16 },
 ];
 
 export type Condition = 'heil' | 'zerbeult' | 'schrott' | 'fehlt';

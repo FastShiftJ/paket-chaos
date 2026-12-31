@@ -1,9 +1,12 @@
 import './ui/style.css';
 import { Game } from './game';
+import { drawStart } from './ui/screens';
 
 const go = document.getElementById('go') as HTMLButtonElement, track = document.getElementById('go-track') as HTMLButtonElement;
 Game.create().then(game => {
-  go.disabled = false; go.textContent = 'Los!'; track.hidden = false; go.focus({ preventScroll: true });
+  go.disabled = false; drawStart(game.save); track.hidden = false;
+  // eingebettet würde der Browser ungefragten Fokus ablehnen
+  if (self === top) go.focus({ preventScroll: true });
   const start = async (level: 'town' | 'track') => {
     if (game.running) return;
     go.blur(); track.blur();

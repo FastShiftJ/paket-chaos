@@ -15,7 +15,10 @@ import { Puffs } from './render/effects';
 import { Comic } from './ui/comic';
 import { Hud } from './ui/hud';
 import { Input } from './ui/input';
-import { hide, isOpen, showBoard, showPause, showResult } from './ui/screens';
+import { drawVolume, hide, isOpen, show, showBoard, showPause, showResult } from './ui/screens';
+import { drawShop } from './ui/shop';
+import { Sound, Volume } from './audio/sound';
+import type { FxName } from './audio/synth';
 import { Save } from './save';
 
 const MAX_STEPS = 10;
@@ -26,9 +29,11 @@ export class Game {
   scene = new THREE.Scene();
   sim!: Simulation;
   readonly save = new Save();
+  readonly sound = new Sound(this.save.data.sound, this.save.data.music);
   private paused = false;
   private phase = 'idle';
   private lastTick = 0;
+  private tock = false;
   readonly cam = new ChaseCamera();
   readonly input: Input;
   private vanView!: VanView;
@@ -67,10 +72,15 @@ export class Game {
     this.sun.shadow.bias = -0.0015; this.sun.shadow.normalBias = 0.09;
 
     const restart = () => { if (!this.inTown) this.reset(); }, nextLoad = () => { if (!this.inTown) this.reset((this.sim.loadIndex + 1) % LOADS.length); };
-    this.input = new Input({ pick: () => this.pick(), reset: restart, nextLoad, confirm: () => this.confirm(), pause: () => this.togglePause() });
+    this.input = new Input({ pick: () => this.pick(), reset: restart, nextLoad, confirm: () => this.confirm(), pause: () => this.togglePause(), mute: () => this.mute() });
     const on = (id: string, f: () => void) => document.getElementById(id)!.addEventListener('click', e => { (e.currentTarget as HTMLElement).blur(); f(); });
     on('btn-reset', restart); on('btn-load', nextLoad); on('btn-menu', () => this.togglePause());
-    on('board-close', () => this.closeBoard());
+    on('board-close', () => this.closeBoard()); on('board-shop', () => this.openShop());
+    on('shop-close', () => { hide('shop'); this.cam.showcase(this.sim.van, 0, 0, 0, null); this.cam.snap(this.sim.van); document.getElementById('hud')!.hidden = false; this.money(); this.openBoard(); });
+    on('p-wipe', () => this.wipe());
+    for (const b of document.querySelectorAll<HTMLElement>('[data-vol]')) b.addEventListener('click', () => this.cycle(b.dataset.vol as 'sound' | 'music'));
+    document.addEventListener('click', e => { const b = (e.target as Element).closest?.('button'); if (b && !b.dataset.buy && !b.dataset.paint) this.sound.play('klick'); });
+    drawVolume(this.save);
     on('res-next', () => { hide('result'); this.sim.toDepot(); this.refresh(); this.openBoard(); });
     on('res-again', () => { hide('result'); this.begin(this.sim.delivery.job!); });
     on('p-resume', () => this.togglePause());
@@ -96,7 +106,8 @@ export class Game {
     this.scene.add(new THREE.HemisphereLight('#ffffff', '#ffe2c4', 1.45), this.sun, this.sun.target);
     this.levelView = this.inTown ? new TownView(this.scene, sim, sim.props) : new TrackView(this.scene, sim.track, sim.props);
     this.levelView.eye = this.cam.camera;
-    this.vanView = new VanView(sim.van); this.scene.add(this.vanView.root);
+    sim.setUpgrades(this.save.data.upgrades);
+    this.vanView = new VanView(sim.van, this.save.data.paint, this.save.data.upgrades); this.scene.add(this.vanView.root);
     this.puffs = new Puffs(this.scene); this.pkgViews = [];
     const g = groups(ALL, GROUP.BUILDING), dir = new THREE.Vector3();
     this.cam.clearance = (a, b) => {
@@ -151,8 +162,46 @@ export class Game {
     hide('board'); hide('result');
     this.sim.startJob(job); this.refresh(); this.input.enabled = true;
   }
+  private openShop() {
+    hide('board'); this.sim.toDepot(); this.refresh();
+    document.getElementById('hud')!.hidden = true; show('shop'); this.drawShop();
+  }
+  private drawShop() {
+    drawShop(this.save, id => { if (this.save.buyUpgrade(id)) this.refit('schraub', ['SCHRAUB!', 'RATSCH!', 'KLONG!']); }, id => {
+      const old = this.save.data.paint; if (this.save.choosePaint(id) && old !== id) this.refit('spray', ['PFFFT!', 'ZISCH!']);
+    });
+  }
+  /** Wagen nach einem Kauf neu aufbauen */
+  private refit(fx: FxName, words: string[]) {
+    this.sim.setUpgrades(this.save.data.upgrades);
+    this.scene.remove(this.vanView.root); this.vanView.dispose();
+    this.vanView = new VanView(this.sim.van, this.save.data.paint, this.save.data.upgrades); this.scene.add(this.vanView.root); this.vanView.jolt(1.6);
+    this.puffs.emit(this.sim.van.pos.clone().setY(1.2), 14, 1.2, 4.5, 3, 0.8); this.sound.play(fx, 1);
+    this.comic.say(words, this.sim.van.pos.clone().setY(2.9), this.time, { size: 74, importance: 2 });
+    this.drawShop(); const m = document.getElementById('shop-money')!; m.classList.remove('bonk'); void m.offsetWidth; m.classList.add('bonk');
+  }
+  private cycle(k: 'sound' | 'music') {
+    const v = ((this.save.data[k] + 2) % 3) as Volume; this.save.data[k] = v; this.save.store();
+    if (k === 'sound') this.sound.fxVolume = v; else this.sound.musicVolume = v;
+    this.sound.volumes(); drawVolume(this.save);
+  }
+  private unmuted: [Volume, Volume] = [2, 1];
+  private mute() {
+    const d = this.save.data;
+    if (d.sound || d.music) { this.unmuted = [d.sound, d.music]; d.sound = d.music = 0; } else [d.sound, d.music] = this.unmuted;
+    this.sound.fxVolume = d.sound; this.sound.musicVolume = d.music; this.sound.volumes(); this.save.store(); drawVolume(this.save);
+  }
+  /** Löschen erst beim zweiten Tippen */
+  private wipe() {
+    const b = document.getElementById('p-wipe')!;
+    if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Wirklich alles löschen?'; return; }
+    this.save.wipe(); this.money(); hide('pause'); this.paused = false;
+    this.sim.setUpgrades(this.save.data.upgrades); this.scene.remove(this.vanView.root); this.vanView.dispose();
+    this.vanView = new VanView(this.sim.van); this.scene.add(this.vanView.root);
+    void this.enter(this.sim.level.name);
+  }
   private togglePause() {
-    if (!this.running || isOpen('board') || isOpen('result')) return;
+    if (!this.running || isOpen('shop') || isOpen('board') || isOpen('result')) return;
     this.paused = !this.paused; this.input.release(); this.input.enabled = !this.paused;
     if (this.paused) showPause(this.inTown, this.sim.delivery.phase !== 'idle'); else hide('pause');
   }
@@ -164,6 +213,7 @@ export class Game {
 
   private pick() {
     const n = this.sim.packages.pickUp();
+    if (n) this.sound.play('hauruck');
     if (n) this.comic.say('HAU RUCK!', this.sim.van.pos.clone().setY(3), this.time, { size: 66, bg: '#1fb8a6', importance: 2 });
   }
 
@@ -187,8 +237,20 @@ export class Game {
     const now = ms / 1000, dt = Math.min(now - this.last, 0.25); this.last = now;
     if (dt <= 0) return;
     if (this.running) this.adapt(dt);
+    this.sound.update(dt, this.running && !this.paused && this.input.enabled ? this.engineState() : null, !this.input.enabled, this.hurry);
     if (!this.paused) this.advance(Math.min(dt, MAX_STEPS * STEP));
     this.renderer.render(this.scene, this.cam.camera);
+  }
+
+  private hurry = false;
+  private engineState() {
+    const v = this.sim.van, w = v.wheels;
+    return { speed: v.forwardSpeed, top: v.tune.top, throttle: this.input.read().throttle, slip: Math.max(...w.map(x => x.slip)), offroad: this.sim.level.isOffroad(v.pos.x, v.pos.z), airborne: !w.some(x => x.grounded), reversing: v.reversing && v.forwardSpeed < -0.5, level: this.save.data.upgrades.engine };
+  }
+  /** Geräusch an einem Ort: Richtung und Entfernung von der Kamera aus */
+  private fx(name: FxName, pos: THREE.Vector3, k = 0.6) {
+    const cam = this.cam.camera, d = pos.clone().sub(cam.position), dist = d.length();
+    this.sound.play(name, k, d.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion)) / Math.max(dist, 4), dist);
   }
 
   /** Simulation und Optik um dt weiterdrehen (ohne Rendern) */
@@ -198,7 +260,7 @@ export class Game {
     while (this.acc >= STEP) { sim.step(input); this.acc -= STEP; }
     for (const e of sim.drainEvents()) this.onEvent(e);
     const a = this.acc / STEP;
-    this.vanView.update(a, dt, input.brake > 0 && !sim.van.reversing, input.throttle, this.time);
+    this.vanView.update(a, dt, sim.packages, input.brake > 0 && !sim.van.reversing, input.throttle, this.time);
     for (const v of this.pkgViews) v.update(a, dt);
     this.levelView.update(a, dt, this.time);
     this.story(dt);
@@ -206,6 +268,7 @@ export class Game {
     this.puffs.update(dt);
     const p = this.vanView.root.position;
     this.cam.update(sim.van, p, dt, this.time);
+    if (isOpen('shop')) { const side = this.w > 820 || this.w > this.h; this.cam.showcase(sim.van, this.time, this.w, this.h, side ? { w: Math.min(500, this.w * 0.56), h: 0 } : { w: 0, h: this.h * 0.62 }); }
     this.cam.camera.updateMatrixWorld();
     // Schatten folgen dem Wagen, auf Texel gerastert gegen Flimmern
     const g = 52 / 1536 * 4, sx = Math.round((p.x + sim.van.fwd.x * 8) / g) * g, sz = Math.round((p.z + sim.van.fwd.z * 8) / g) * g;
@@ -219,28 +282,34 @@ export class Game {
     const sim = this.sim, d = sim.delivery, hud = this.hud, live = this.input.enabled;
     const pick = live && !d.locked && sim.packages.canPickUp();
     hud.show('btn-pick', pick); hud.show('btn-deliver', live && d.needsConfirm); hud.show('btn-jobs', live && this.atDepot);
-    if (!this.inTown) { hud.show('job', false); hud.hint(''); return; }
+    if (!this.inTown) { hud.show('job', false); hud.hint(''); this.hurry = false; return; }
     const view = this.levelView as TownView;
     const target: PlaceId | null = d.phase === 'driving' || d.phase === 'unloading' ? d.job!.to : d.phase === 'idle' && live && !this.atDepot ? 'depot' : null;
     view.updateTown(dt, this.time, target, d.phase === 'unloading' || (d.phase === 'done' && d.result!.stars > 0));
     hud.job(d, view.distance);
     const allBroken = d.phase === 'driving' && sim.packages.list.every(p => p.broken);
     hud.hint(!live ? '' : allBroken ? 'Alles Schrott …' : d.phase === 'driving' && d.aboard === 0 && d.missing > 0 ? 'Ladefläche leer! Sammle die Pakete ein.'
-      : d.needsConfirm ? `${d.missing === 1 ? 'Ein Paket liegt' : d.missing + ' Pakete liegen'} noch unterwegs.` : d.phase === 'idle' && !this.atDepot ? 'Neue Aufträge gibt es im Depot.' : '');
+      : d.needsConfirm ? `${d.missing === 1 ? 'Ein Paket liegt' : d.missing + ' Pakete liegen'} noch unterwegs.` : d.phase === 'idle' && !this.atDepot ? 'Neue Aufträge gibt es im Depot.'
+      // Einweisung nur beim allerersten Auftrag
+      : d.phase === 'driving' && !this.save.started ? (view.distance < 32 ? 'Auf der gestreiften Fläche anhalten.' : 'Folge den orangen Pfeilen. Vorsichtig, nichts ist festgebunden!') : '');
     if (d.phase !== this.phase) {
       const van = sim.van.pos.clone().setY(3.2);
+      if (d.phase === 'driving') this.sound.play('los');
       if (d.phase === 'driving') this.comic.say('LOS GEHT’S!', van, this.time, { size: 84, importance: 2, dur: 1.1 });
       if (d.phase === 'unloading') this.comic.say('ANGEKOMMEN!', van, this.time, { size: 78, bg: '#6fd143', importance: 2, dur: 1.2 });
       if (d.phase === 'done') {
-        const r = d.result!, best = this.save.record(d.job!.id, r.stars, r.time, r.total);
+        const r = d.result!, before = this.save.stars, best = this.save.record(d.job!.id, r.stars, r.time, r.total);
         this.input.release(); this.input.enabled = false; this.money(); hud.hint('');
-        showResult(d.job!, r, best);
+        showResult(d.job!, r, best, before, this.save);
+        for (let i = 1; i <= r.stars; i++) setTimeout(() => this.sound.play('stern', i / 3), i * 300 - 100);
+        setTimeout(() => this.sound.play(r.stars === 3 ? 'jubel' : r.stars ? 'kasse' : 'schade'), r.stars ? 350 + r.stars * 300 : 150);
       }
       this.phase = d.phase;
     }
     // Ticken als Comic-Wort, wenn es eng wird
     const hot = sim.packages.ticking ? sim.packages.list.filter(p => p.fuse !== null && p.fuse < 10).sort((a, b) => a.fuse! - b.fuse!)[0] : undefined;
-    if (hot && this.time - this.lastTick > 1) { this.lastTick = this.time; this.comic.say(['TICK!', 'TACK!'], hot.tracked.cur.p.clone().setY(hot.tracked.cur.p.y + 1), this.time, { size: 46, bg: '#f0412f', dur: 0.6 }); }
+    this.hurry = !!hot;
+    if (hot && this.time - this.lastTick > (hot.fuse! < 4 ? 0.5 : 1)) { this.lastTick = this.time; this.tock = !this.tock; this.sound.play(this.tock ? 'tick' : 'tack', 1 - hot.fuse! / 10); this.comic.say(this.tock ? 'TICK!' : 'TACK!', hot.tracked.cur.p.clone().setY(hot.tracked.cur.p.y + 1), this.time, { size: 46, bg: '#f0412f', dur: 0.6 }); }
   }
 
   private tmp = new THREE.Vector3();
@@ -267,21 +336,25 @@ export class Game {
     const above = e.pos.clone(); above.y += 0.9;
     switch (e.type) {
       case 'vanHit':
+        this.fx('rumms', e.pos, e.speed / 9);
         this.cam.shake(Math.min(0.75, e.speed / 9)); this.vanView.jolt(Math.min(1.4, e.speed / 6));
         this.puffs.emit(e.pos, 4, 0.8, 3);
         if (e.speed > 1.6) c.say(e.speed > 5 ? ['RUMMS!', 'KRAWUMM!', 'BÄÄÄM!'] : ['BONK!', 'RUMMS!', 'DOTZ!'], above, t, { size: Math.min(110, 58 + e.speed * 6), bg: '#f0412f', importance: 2 });
         break;
       case 'vanLand':
         if (e.speed < 1.5) break;
+        this.fx('rumms', e.pos, e.speed / 8);
         this.cam.shake(Math.min(0.7, e.speed / 9)); this.vanView.jolt(Math.min(1.5, e.speed / 5));
         this.puffs.emit(above.setY(0.2), 8, 1, 4.5, 1);
         c.say(['RUMMS!', 'WUMMS!'], e.pos.clone().setY(2.6), t, { size: 90, importance: 2 });
         break;
       case 'pothole':
+        this.fx('klonk', e.pos, e.speed / 18);
         this.cam.shake(Math.min(0.32, e.speed / 40)); this.vanView.jolt(Math.min(0.9, e.speed / 14));
         if (e.speed > 7) { this.puffs.emit(e.pos, 2, 0.45, 2); c.say(['KLONK!', 'RUMPEL!', 'SCHEPPER!'], above, t, { size: 46, bg: '#8d88a6', importance: 0 }); }
         break;
       case 'packageHit':
+        this.fx(!pkg ? 'plumps' : pkg.spec.kind === 'bouncy' ? 'boing' : pkg.spec.kind === 'fragile' ? 'klirr' : pkg.spec.kind === 'heavy' ? 'dong' : 'plumps', e.pos, e.speed / 9);
         if (pkg && e.damage > 0) this.hud.bonk(e.id);
         this.puffs.emit(e.pos, 2, 0.4, 1.6);
         if (pkg && !pkg.broken) {
@@ -292,46 +365,57 @@ export class Game {
         }
         break;
       case 'packageBroken':
+        this.fx(pkg?.spec.kind === 'fragile' ? 'scherben' : 'krach', e.pos, 1);
         this.hud.bonk(e.id); this.puffs.emit(e.pos, 6, 0.7, 3);
         c.say(pkg?.spec.kind === 'fragile' ? 'KLIRRRR!' : 'KRACKS!', above, t, { size: 70, bg: '#f0412f', dur: 1.1 });
         break;
       case 'packageHop':
+        this.fx('boing', e.pos, 0.2);
         if (pkg && this.sim.van.pos.distanceTo(e.pos) < 14) c.say('BOING!', above, t, { size: 38, bg: '#ff5fa2', importance: 0, dur: 0.7 });
         break;
       case 'packageLost':
+        this.fx('hoppla', e.pos);
         this.hud.bonk(e.id);
         c.say(['HOPPLA!', 'OH NEIN!', 'TSCHÜSS!'], above, t, { size: 66, bg: '#ffd02e', importance: 2, dur: 1.2 });
         break;
       case 'packageLoaded':
+        this.fx(pkg?.spec.kind === 'heavy' ? 'dong' : 'plumps', e.pos, 0.5);
         this.hud.bonk(e.id); this.vanView.jolt(pkg?.spec.kind === 'heavy' ? 0.8 : 0.25);
         this.puffs.emit(e.pos, 2, 0.4, 1.5);
         if (this.running && this.wasEmpty) { this.wasEmpty = false; c.say('PLUMPS!', above, t, { size: 56, bg: '#dca564' }); }
         break;
       case 'propHit':
+        this.fx('plopp', e.pos);
         this.puffs.emit(e.pos, 2, 0.4, 2);
         c.say(['PLOPP!', 'PENG!', 'ZACK!'], above, t, { size: 48, bg: '#ffd02e' });
         break;
       case 'packageDelivered':
+        this.fx(pkg?.broken ? 'hmpf' : 'danke', e.pos);
         this.hud.bonk(e.id); this.puffs.emit(e.pos, 4, 0.6, 2);
         c.say(pkg?.broken ? ['HMPF!', 'OJE!'] : ['DANKE!', 'JUHU!', 'HURRA!'], above, t, { size: 56, bg: pkg?.broken ? '#8d88a6' : '#6fd143' });
         break;
       case 'explosion':
+        this.fx('boom', e.pos, 1);
         this.cam.shake(1); this.vanView.jolt(1.6); this.hud.bonk(e.id);
         this.puffs.emit(e.pos, 22, 1.9, 7, 5, 0.9);
         c.say('KABUMM!', above, t, { size: 124, bg: '#f0412f', fg: '#ffd02e', importance: 2, dur: 1.5 });
         break;
       case 'splash':
+        this.fx('splash', e.pos, e.big ? 1 : 0.3);
         this.puffs.emit(e.pos, e.big ? 14 : 5, e.big ? 1.2 : 0.6, e.big ? 4 : 2, 5, 0.8);
         c.say(['PLATSCH!', 'BLUBB!'], above, t, { size: e.big ? 96 : 56, bg: '#2f8dff', importance: 2 });
         break;
       case 'gooseHit':
+        this.fx('honk', e.pos);
         this.puffs.emit(e.pos.setY(0.8), 7, 0.4, 2.6, 2.5); this.vanView.jolt(0.4);
         c.say(['HONK!!', 'NAAAK!'], above, t, { size: 74, bg: '#fff', fg: '#ff7a1a', importance: 2 });
         break;
       case 'gooseScare':
+        this.fx('schnatter', e.pos);
         this.puffs.emit(e.pos.setY(0.6), 1, 0.3, 1.2); c.say(['SCHNATTER!', 'NAK NAK!', 'HONK!'], above, t, { size: 44, bg: '#fff', fg: '#ff7a1a', importance: 0 });
         break;
       case 'righted':
+        this.fx('uff', e.pos);
         this.cam.snap(this.sim.van);
         c.say('UFF!', e.pos.clone().setY(3), t, { size: 80, bg: '#1fb8a6', importance: 2 });
         break;

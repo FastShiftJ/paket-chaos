@@ -24,6 +24,16 @@ export class ChaseCamera {
   shake(s: number) { this.trauma = Math.min(1, this.trauma + s); }
   snap(van: Van) { this.yaw = Math.atan2(van.fwd.x, van.fwd.z); this.speed = 0; this.update(van, van.pos, 0, 0, true); }
 
+  /** Werkstatt: Kamera pendelt vor dem Wagen; der freie Platz neben der Tafel bestimmt die Bildmitte */
+  showcase(van: Van, time: number, w: number, h: number, panel: { w: number; h: number } | null) {
+    const cam = this.camera;
+    if (!panel) { cam.clearViewOffset(); return; }
+    const a = Math.atan2(van.fwd.x, van.fwd.z) + 0.75 + Math.sin(time * 0.4) * 0.75, d = panel.w ? 8.6 : 11.5;
+    cam.position.set(van.pos.x + Math.sin(a) * d, van.pos.y + 3.4, van.pos.z + Math.cos(a) * d);
+    cam.lookAt(van.pos.x, van.pos.y + 0.7, van.pos.z);
+    cam.setViewOffset(w, h, panel.w / 2, panel.h / 2, w, h);
+  }
+
   update(van: Van, p: THREE.Vector3, dt: number, time: number, snap = false) {
     const target = Math.atan2(van.fwd.x, van.fwd.z);
     if (van.up.y > 0.3) {

@@ -1,7 +1,7 @@
 import { clamp } from '../sim/world';
 import type { DriveInput } from '../sim/van';
 
-export interface Actions { pick(): void; reset(): void; nextLoad(): void; confirm(): void; pause(): void }
+export interface Actions { pick(): void; reset(): void; nextLoad(): void; confirm(): void; pause(): void; mute(): void }
 
 const KEYS: Record<string, 'l' | 'r' | 'g' | 'b'> = {
   KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyW: 'g', ArrowUp: 'g', KeyS: 'b', ArrowDown: 'b', Space: 'b',
@@ -22,6 +22,7 @@ export class Input {
     addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'Escape' && !e.repeat) { act.pause(); return; }
+      if (e.code === 'KeyM' && !e.repeat) { act.mute(); return; }
       if (!this.enabled) return;
       if (KEYS[e.code]) { this.down.add(e.code); this.setTouch(false); e.preventDefault(); return; }
       if (e.repeat) return;

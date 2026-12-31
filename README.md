@@ -15,5 +15,8 @@
 - `src/render`, `src/ui`: Cel-Shading, Modelle, Kamera, Anzeige, Eingabe
 - `tests/probe.sh`, `tests/townProbe.ts`: Testfahrer verschiedener Temperamente, geben Messwerte aus
 
-Stand: Schritt 2 von 3 (Stadt mit 5 Kunden, 10 Aufträge, Sterne, Geld, Spielstand).
-Es folgen Upgrades, Sounds, Menüs und Feinschliff.
+- `src/sim/upgrades.ts`: Upgrades, Preise, Lackierungen und ihre Wirkung
+- `src/audio`: Motor, Geräusche und Musik, alles im Code erzeugt
+- `src/save.ts`: Spielstand in localStorage
+
+Stand: alle drei Schritte umgesetzt (Teststrecke, Stadt mit Aufträgen, Upgrades, Ton und Menüs).

@@ -9,6 +9,7 @@ import { Prop } from './props';
 import { Flocks } from './geese';
 import { Delivery } from './delivery';
 import type { Job } from './jobs';
+import { Levels, tuneVan } from './upgrades';
 
 /** Genau einmal laden: Ein zweites init() würde den Speicher lebender Welten austauschen. */
 let ready: Promise<void> | null = null;
@@ -41,6 +42,8 @@ export class Simulation {
   }
   get track() { return this.level as Track; }
   get town() { return this.level as Town; }
+
+  setUpgrades(l: Levels) { this.van.tune = tuneVan(l); this.packages.straps = l.straps; }
 
   private toSpawn() {
     const s = this.level.spawn;

@@ -3,6 +3,7 @@ import { BED, GRAVITY, PACKAGES, PackageKind, PackageSpec, STEP } from './tuning
 import { ALL, GROUP, RAPIER, SimEvent, Tracked, clamp, groups } from './world';
 import type { Van } from './van';
 import type { Level } from './level';
+import { STRAPS } from './upgrades';
 
 export type PackageState = 'flying' | 'loaded' | 'loose' | 'delivered' | 'gone';
 
@@ -54,6 +55,8 @@ export class PackageManager {
   readonly list: Package[] = [];
   /** Zünder laufen nur während der Fahrt */
   ticking = true;
+  /** Stufe der Spanngurte, 0 = keine */
+  straps = 0;
   private nextId = 1;
   private inv = new Quaternion();
   private tmp = new Vector3();
@@ -204,9 +207,18 @@ export class PackageManager {
       const b = p.tracked.body;
       if (p.state === 'flying') { this.fly(p); continue; }
       if (p.spec.kind === 'bouncy' && !p.broken) this.hop(p);
+      if (this.straps && p.state === 'loaded' && p.offTime === 0 && p.grace === 0) this.strap(p);
       const v = b.linvel();
       p.prevVel.set(v.x, v.y - GRAVITY * STEP, v.z);
     }
+  }
+
+  /** Gurt drückt das Paket auf die Ladefläche und bremst Rutschen. Innere Kraft: der Wagen spürt das Gegenteil. */
+  private strap(p: Package) {
+    const { down, hold } = STRAPS[this.straps], b = p.tracked.body, van = this.van.body, at = p.tracked.cur.p, m = p.spec.mass;
+    const v = b.linvel(), w = van.velocityAtPoint(at), j = this.tmp.set(w.x - v.x, w.y - v.y, w.z - v.z);
+    j.clampLength(0, hold * STEP).addScaledVector(this.van.up, -down * STEP).multiplyScalar(m);
+    b.applyImpulse(j, true); van.applyImpulseAtPoint({ x: -j.x, y: -j.y, z: -j.z }, at, true);
   }
 
   private fly(p: Package) {

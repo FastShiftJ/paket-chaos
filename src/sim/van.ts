@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { BED, GRAVITY, STEP, VAN } from './tuning';
 import { ALL, GROUP, RAPIER, SimEvent, Tracked, clamp, groups } from './world';
 import type { Level } from './level';
+import { NO_UPGRADES, tuneVan } from './upgrades';
 
 export interface DriveInput {
   /** -1 = links, +1 = rechts */
@@ -40,6 +41,7 @@ export class Van {
   upsideDown = 0;
   reversing = false;
   inWater = 0;
+  tune = tuneVan(NO_UPGRADES);
   /** Wird vor einer Rettung gerufen; die Rückgabe danach. So reist die Ladung mit. */
   onRescue?: () => () => void;
   /** geglättete lokale Beschleunigung, nur für die Optik */
@@ -143,8 +145,8 @@ export class Van {
     const quarter = VAN.mass / 4;
     const w0 = 2 * Math.PI * VAN.suspFreq;
     const k = quarter * w0 * w0;
-    const cBump = 2 * VAN.suspDampBump * quarter * w0;
-    const cReb = 2 * VAN.suspDampRebound * quarter * w0;
+    const cBump = 2 * this.tune.bump * quarter * w0;
+    const cReb = 2 * this.tune.rebound * quarter * w0;
     const down = { x: -this.up.x, y: -this.up.y, z: -this.up.z };
     const p = new Vector3(), n = new Vector3(), contact = new Vector3();
 
@@ -162,8 +164,8 @@ export class Van {
       wh.grounded = false;
       if (hit) {
         const hy = p.y + down.y * hit.timeOfImpact;
-        const depth = hy < 0.05 ? this.level.potholeDepth(p.x, p.z) : 0;
-        if (depth > 0.1 && wh.depth <= 0.1 && Math.abs(this.forwardSpeed) > 3) {
+        const depth = hy < 0.05 ? this.level.potholeDepth(p.x, p.z) * this.tune.pothole : 0;
+        if (depth > 0.1 * this.tune.pothole && wh.depth <= 0.1 * this.tune.pothole && Math.abs(this.forwardSpeed) > 3) {
           this.emit({ type: 'pothole', pos: contact.set(p.x, 0, p.z).clone(), speed: Math.abs(this.forwardSpeed) });
         }
         wh.depth = depth;
@@ -186,7 +188,7 @@ export class Van {
       const compress = VAN.suspRest - wh.len;
       const rate = clamp((wh.prevLen - wh.len) / dt, -4, 7);
       let F = k * compress + (rate > 0 ? cBump : cReb) * rate;
-      F += VAN.antiRoll * k * (other.len - wh.len);
+      F += this.tune.antiRoll * k * (other.len - wh.len);
       if (wh.len < VAN.suspMin) F += k * 7 * (VAN.suspMin - wh.len);
       F = clamp(F, 0, quarter * GRAVITY * 7);
       wh.load = F;
@@ -200,7 +202,7 @@ export class Van {
     let drive = 0, brake = 0;
     if (input.throttle > 0) {
       if (v < -0.4) brake = input.throttle;
-      else drive = input.throttle * VAN.engineAccel * clamp(1 - (v / VAN.maxSpeed) ** 3, 0, 1) * (1 + 0.4 * clamp(1 - v / 7, 0, 1));
+      else drive = input.throttle * this.tune.accel * clamp(1 - (v / this.tune.top) ** 3, 0, 1) * (1 + 0.4 * clamp(1 - v / 7, 0, 1));
     }
     if (input.brake > 0) {
       if (v > 0.5) { brake = input.brake; drive = 0; }
@@ -243,7 +245,7 @@ export class Van {
 
       const h = Math.max(comY - contact.y, 0);
       imp.copy(ws).multiplyScalar(jLat);
-      b.applyImpulseAtPoint(imp, { x: contact.x, y: contact.y + h * VAN.rollCompensation, z: contact.z }, true);
+      b.applyImpulseAtPoint(imp, { x: contact.x, y: contact.y + h * this.tune.rollCompensation, z: contact.z }, true);
       imp.copy(wf).multiplyScalar(jLong);
       b.applyImpulseAtPoint(imp, { x: contact.x, y: contact.y + h * VAN.pitchCompensation, z: contact.z }, true);
       const blocked = brake > 0.9 && wh.slip > 0;

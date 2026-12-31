@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Paket-Chaos</title>
-<meta name="claude:search" content="Paket-Chaos ist ein 3D-Fahrspiel im Comic-Stil. Man nimmt im Depot Aufträge an, belädt einen klapprigen orangefarbenen Lieferwagen mit losen Paketen und fährt sie durch eine kleine verrückte Stadt zu fünf Kunden, vorbei an Schlaglöchern, Baustellen und Gänsen. Es gibt Geld und bis zu drei Sterne pro Auftrag. Spielbar mit Tastatur oder Touch. Physikspiel, Lieferspiel, driving game.">
+<meta name="claude:search" content="Paket-Chaos ist ein 3D-Fahrspiel im Comic-Stil. Man nimmt im Depot Aufträge an, belädt einen klapprigen orangefarbenen Lieferwagen mit losen Paketen und fährt sie durch eine kleine verrückte Stadt zu fünf Kunden, vorbei an Schlaglöchern, Baustellen und Gänsen. Es gibt bis zu drei Sterne pro Auftrag und Geld für Upgrades: Spanngurte, Federung, Motor und Lackierung. Mit Musik und Geräuschen. Spielbar mit Tastatur oder Touch. Physikspiel, Lieferspiel, driving game.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#ff7a1a">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -42,7 +42,7 @@
 
 <div id="board" class="veil" hidden>
   <section class="card wide" aria-labelledby="board-title">
-    <header><h2 id="board-title">Aufträge</h2><span id="board-sum"></span><button id="board-close" class="chip">Frei fahren</button></header>
+    <header><h2 id="board-title">Aufträge</h2><span id="board-sum"></span><div id="board-tools"><button id="board-shop" class="chip">Werkstatt</button><button id="board-close" class="chip">Frei fahren</button></div></header>
     <div id="board-list" class="scroll"></div>
   </section>
 </div>
@@ -53,8 +53,19 @@
     <div id="res-stars"></div>
     <p id="res-text"></p>
     <div id="res-items"></div>
+    <p id="res-new" hidden></p>
     <dl id="res-sum"></dl>
     <div class="row"><button id="res-again" class="chip">Nochmal</button><button id="res-next" class="go">Weiter</button></div>
+  </section>
+</div>
+
+<div id="shop" class="veil clear" hidden>
+  <section class="card" aria-labelledby="shop-title">
+    <header><h2 id="shop-title">Werkstatt</h2><b id="shop-money" class="chip"></b></header>
+    <div id="shop-list"></div>
+    <h3>Lackierung</h3>
+    <div id="shop-paint"></div>
+    <div class="row"><button id="shop-close" class="go">Fertig</button></div>
   </section>
 </div>
 
@@ -65,6 +76,8 @@
       <button id="p-resume" class="go">Weiter</button>
       <button id="p-abort" class="chip">Auftrag abbrechen</button>
       <button id="p-level" class="chip"></button>
+      <div class="vol"><button class="chip" data-vol="sound"></button><button class="chip" data-vol="music"></button></div>
+      <button id="p-wipe" class="link">Spielstand löschen</button>
     </div>
   </section>
 </div>
@@ -73,13 +86,15 @@
   <div class="card">
     <h1><span>Paket</span><span>Chaos</span></h1>
     <p id="lead">Bring die Pakete heil zum Kunden. Bezahlt wird nur, was ganz ankommt.</p>
+    <p id="progress" hidden></p>
     <dl id="keys">
       <div><dt><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd></dt><dd>Gas, Bremse und rückwärts</dd></div>
       <div><dt><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></dt><dd>Lenken</dd></div>
       <div><dt><kbd>E</kbd></dt><dd>Verlorene Pakete aufladen</dd></div>
       <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+      <div><dt><kbd>M</kbd></dt><dd>Ton aus und an</dd></div>
     </dl>
-    <div class="col"><button id="go" class="go" disabled>Lädt …</button><button id="go-track" class="chip" hidden>Erst auf der Teststrecke üben</button></div>
+    <div class="col"><button id="go" class="go" disabled>Lädt …</button><button id="go-track" class="chip" hidden>Erst auf der Teststrecke üben</button><div class="vol"><button class="chip" data-vol="sound"></button><button class="chip" data-vol="music"></button></div></div>
   </div>
 </div>
 <script type="module" src="/src/main.ts"></script>
