@@ -12,6 +12,7 @@ import { TownView } from './render/townView';
 import type { LevelView } from './render/levelView';
 import { ChaseCamera } from './render/chaseCamera';
 import { Puffs } from './render/effects';
+import { Weather } from './render/weather';
 import { Comic } from './ui/comic';
 import { Hud } from './ui/hud';
 import { Input } from './ui/input';
@@ -40,6 +41,7 @@ export class Game {
   private levelView!: LevelView;
   private pkgViews: PackageView[] = [];
   private puffs!: Puffs;
+  private weather!: Weather;
   private comic = new Comic();
   private hud = new Hud();
   private sun = new THREE.DirectionalLight('#fff4de', 2.5);
@@ -102,8 +104,9 @@ export class Game {
     const old = this.scene, oldSim = this.sim;
     this.sim = sim;
     this.scene = new THREE.Scene();
-    this.scene.background = this.sky();
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#ffe2c4', 1.45), this.sun, this.sun.target);
+    const hemi = new THREE.HemisphereLight();
+    this.scene.add(hemi, this.sun, this.sun.target);
+    this.weather = new Weather(this.scene, hemi, this.sun); this.weather.set([]); this.sky0 = ''; this.scene.background = this.sky();
     this.levelView = this.inTown ? new TownView(this.scene, sim, sim.props) : new TrackView(this.scene, sim.track, sim.props);
     this.levelView.eye = this.cam.camera;
     sim.setUpgrades(this.save.data.upgrades);
@@ -151,6 +154,8 @@ export class Game {
     this.pkgViews = this.sim.packages.list.map(p => new PackageView(p));
     for (const v of this.pkgViews) this.scene.add(v.root);
     this.hud.setCargo(this.sim.packages.list);
+    const twists = [...this.sim.twists], key = twists.join();
+    if (key !== this.sky0) { this.sky0 = key; this.weather.set(twists); (this.scene.background as THREE.Texture | null)?.dispose(); this.scene.background = this.sky(); }
     this.wasEmpty = true; this.phase = this.sim.delivery.phase; this.acc = 0;
     this.cam.snap(this.sim.van);
   }
@@ -237,12 +242,13 @@ export class Game {
     const now = ms / 1000, dt = Math.min(now - this.last, 0.25); this.last = now;
     if (dt <= 0) return;
     if (this.running) this.adapt(dt);
-    this.sound.update(dt, this.running && !this.paused && this.input.enabled ? this.engineState() : null, !this.input.enabled, this.hurry);
+    this.sound.update(dt, this.running && !this.paused && this.input.enabled ? this.engineState() : null, !this.input.enabled, this.hurry, this.weather.rain);
     if (!this.paused) this.advance(Math.min(dt, MAX_STEPS * STEP));
     this.renderer.render(this.scene, this.cam.camera);
   }
 
   private hurry = false;
+  private sky0 = '';
   private engineState() {
     const v = this.sim.van, w = v.wheels;
     return { speed: v.forwardSpeed, top: v.tune.top, throttle: this.input.read().throttle, slip: Math.max(...w.map(x => x.slip)), offroad: this.sim.level.isOffroad(v.pos.x, v.pos.z), airborne: !w.some(x => x.grounded), reversing: v.reversing && v.forwardSpeed < -0.5, level: this.save.data.upgrades.engine };
@@ -270,6 +276,7 @@ export class Game {
     this.cam.update(sim.van, p, dt, this.time);
     if (isOpen('shop')) { const side = this.w > 820 || this.w > this.h; this.cam.showcase(sim.van, this.time, this.w, this.h, side ? { w: Math.min(500, this.w * 0.56), h: 0 } : { w: 0, h: this.h * 0.62 }); }
     this.cam.camera.updateMatrixWorld();
+    this.vanView.root.updateMatrixWorld(); this.weather.update(dt, this.cam.camera.position, this.vanView.root, sim.gust);
     // Schatten folgen dem Wagen, auf Texel gerastert gegen Flimmern
     const g = 52 / 1536 * 4, sx = Math.round((p.x + sim.van.fwd.x * 8) / g) * g, sz = Math.round((p.z + sim.van.fwd.z * 8) / g) * g;
     this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx + 17, 38, sz - 13);
@@ -284,18 +291,19 @@ export class Game {
     hud.show('btn-pick', pick); hud.show('btn-deliver', live && d.needsConfirm); hud.show('btn-jobs', live && this.atDepot);
     if (!this.inTown) { hud.show('job', false); hud.hint(''); this.hurry = false; return; }
     const view = this.levelView as TownView;
-    const target: PlaceId | null = d.phase === 'driving' || d.phase === 'unloading' ? d.job!.to : d.phase === 'idle' && live && !this.atDepot ? 'depot' : null;
+    const target: PlaceId | null = d.phase === 'driving' || d.phase === 'unloading' ? d.target!.id : d.phase === 'idle' && live && !this.atDepot ? 'depot' : null;
     view.updateTown(dt, this.time, target, d.phase === 'unloading' || (d.phase === 'done' && d.result!.stars > 0));
     hud.job(d, view.distance);
     const allBroken = d.phase === 'driving' && sim.packages.list.every(p => p.broken);
-    hud.hint(!live ? '' : allBroken ? 'Alles Schrott …' : d.phase === 'driving' && d.aboard === 0 && d.missing > 0 ? 'Ladefläche leer! Sammle die Pakete ein.'
+    if (d.needsConfirm) { const b = document.querySelector('#btn-deliver b')!, t = d.aboard ? 'Trotzdem abliefern' : 'Ohne Pakete weiter'; if (b.textContent !== t) b.textContent = t; }
+    hud.hint(!live ? '' : allBroken ? 'Alles Schrott …' : d.phase === 'driving' && d.aboard === 0 && d.missing > 0 && !d.needsConfirm ? 'Für diesen Kunden ist nichts mehr an Bord! Sammle die Pakete ein.'
       : d.needsConfirm ? `${d.missing === 1 ? 'Ein Paket liegt' : d.missing + ' Pakete liegen'} noch unterwegs.` : d.phase === 'idle' && !this.atDepot ? 'Neue Aufträge gibt es im Depot.'
       // Einweisung nur beim allerersten Auftrag
       : d.phase === 'driving' && !this.save.started ? (view.distance < 32 ? 'Auf der gestreiften Fläche anhalten.' : 'Folge den orangen Pfeilen. Vorsichtig, nichts ist festgebunden!') : '');
     if (d.phase !== this.phase) {
       const van = sim.van.pos.clone().setY(3.2);
       if (d.phase === 'driving') this.sound.play('los');
-      if (d.phase === 'driving') this.comic.say('LOS GEHT’S!', van, this.time, { size: 84, importance: 2, dur: 1.1 });
+      if (d.phase === 'driving') this.comic.say(d.stop ? 'UND WEITER!' : 'LOS GEHT’S!', van, this.time, { size: 84, importance: 2, dur: 1.1 });
       if (d.phase === 'unloading') this.comic.say('ANGEKOMMEN!', van, this.time, { size: 78, bg: '#6fd143', importance: 2, dur: 1.2 });
       if (d.phase === 'done') {
         const r = d.result!, before = this.save.stars, best = this.save.record(d.job!.id, r.stars, r.time, r.total);
@@ -414,6 +422,10 @@ export class Game {
         this.fx('schnatter', e.pos);
         this.puffs.emit(e.pos.setY(0.6), 1, 0.3, 1.2); c.say(['SCHNATTER!', 'NAK NAK!', 'HONK!'], above, t, { size: 44, bg: '#fff', fg: '#ff7a1a', importance: 0 });
         break;
+      case 'gust':
+        this.sound.play('boe', 1); this.vanView.jolt(0.5);
+        c.say(['WUUUSCH!', 'HUIIII!'], e.pos.clone().addScaledVector(this.sim.van.fwd, 7).setY(4.6), t, { size: 80, bg: '#6fd3ff', importance: 2 });
+        break;
       case 'righted':
         this.fx('uff', e.pos);
         this.cam.snap(this.sim.van);
@@ -426,7 +438,7 @@ export class Game {
     const c = document.createElement('canvas'); c.width = 4; c.height = 256;
     const g = c.getContext('2d')!;
     // harte Farbstufen statt Verlauf, passend zum Cel-Look
-    [['#2f9dff', 0], ['#4fb4ff', 70], ['#7fd0ff', 118], ['#b9e8ff', 158]].forEach(([col, y]) => { g.fillStyle = col as string; g.fillRect(0, y as number, 4, 256); });
+    this.weather.sky.forEach((col, i) => { g.fillStyle = col; g.fillRect(0, [0, 70, 118, 158][i], 4, 256); });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }

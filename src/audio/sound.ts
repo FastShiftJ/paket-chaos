@@ -14,7 +14,7 @@ export class Sound {
   private synth!: Synth;
   private music!: Music;
   private fxBus!: GainNode; private musicBus!: GainNode; private duck!: BiquadFilterNode;
-  private engine!: { a: OscillatorNode; b: OscillatorNode; putt: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; road: GainNode; roadF: BiquadFilterNode; skid: GainNode };
+  private engine!: { a: OscillatorNode; b: OscillatorNode; putt: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; road: GainNode; roadF: BiquadFilterNode; skid: GainNode; rain: GainNode };
   private last = new Map<FxName, number>();
   private beep = 0;
   constructor(public fxVolume: Volume, public musicVolume: Volume) {
@@ -38,8 +38,9 @@ export class Sound {
     const n = this.synth.noiseLoop(), roadF = c.createBiquadFilter(), road = c.createGain(), skidF = c.createBiquadFilter(), skid = c.createGain();
     roadF.type = 'lowpass'; roadF.frequency.value = 300; skidF.type = 'bandpass'; skidF.frequency.value = 1500; skidF.Q.value = 5; road.gain.value = skid.gain.value = 0;
     n.connect(roadF).connect(road).connect(this.fxBus); n.connect(skidF).connect(skid).connect(this.fxBus);
+    const rain = c.createGain(), rainF = c.createBiquadFilter(); rain.gain.value = 0; rainF.type = 'highpass'; rainF.frequency.value = 2600; n.connect(rainF).connect(rain).connect(this.fxBus);
     for (const o of [a, b, putt, n]) o.start();
-    this.engine = { a, b, putt, filter, gain, road, roadF, skid };
+    this.engine = { a, b, putt, filter, gain, road, roadF, skid, rain };
     this.volumes();
   }
   volumes() {
@@ -60,10 +61,11 @@ export class Sound {
   }
 
   /** Jedes Bild. e = null: Motor aus (Menüs). */
-  update(dt: number, e: EngineState | null, calm: boolean, hurry: boolean) {
+  update(dt: number, e: EngineState | null, calm: boolean, hurry: boolean, rain = false) {
     const c = this.ctx; if (!c || c.state !== 'running') return;
     const t = c.currentTime, en = this.engine, set = (p: AudioParam, v: number, k = 0.05) => p.setTargetAtTime(v, t, k);
     this.duck.frequency.setTargetAtTime(calm ? 650 : 9000, t, 0.2);
+    set(en.rain.gain, rain ? (calm ? 0.02 : 0.07) : 0, 0.3);
     this.music.tempo = hurry ? 1.22 : 1;
     if (this.musicVolume) this.music.update(t);
     if (!e) { set(en.gain.gain, 0); set(en.road.gain, 0); set(en.skid.gain, 0); return; }

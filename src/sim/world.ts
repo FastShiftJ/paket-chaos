@@ -23,6 +23,7 @@ export type SimEvent =
   | { type: 'splash'; pos: Vector3; big: boolean }
   | { type: 'gooseHit'; pos: Vector3 }
   | { type: 'gooseScare'; pos: Vector3 }
+  | { type: 'gust'; pos: Vector3 }
   | { type: 'righted'; pos: Vector3 };
 
 export interface Pose { p: Vector3; q: Quaternion }

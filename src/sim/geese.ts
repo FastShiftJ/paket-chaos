@@ -17,20 +17,25 @@ export class Goose {
 /** Gänse watscheln in Reihe über die Straße. Ihnen passiert nie etwas: Sie flattern empört davon. */
 export class Flocks {
   readonly list: Goose[] = [];
+  /** Gänsealarm: mehr Scharen unterwegs */
+  many = false;
+  private get trails() { return this.many ? [...this.town.geese, ...this.town.moreGeese] : this.town.geese; }
+  private active: GooseTrail[] = [];
   private leaders: { t: number; dir: number; pause: number }[] = [];
   constructor(private town: Town, private van: Van, private emit: (e: SimEvent) => void, private random: () => number) { this.reset(); }
 
   reset() {
     this.list.length = 0; this.leaders.length = 0;
-    this.town.geese.forEach((trail, k) => {
-      this.leaders.push({ t: -0.1 - 0.3 * k, dir: 1, pause: 0 });
+    this.active = this.trails;
+    this.active.forEach((trail, k) => {
+      this.leaders.push({ t: -0.1 - 0.3 * (k % 6), dir: 1, pause: 0 });
       for (let i = 0; i < trail.count; i++) { const g = new Goose(trail, i); g.pos.set(trail.ax, 0, trail.az - i); this.list.push(g); }
     });
   }
 
   postStep() {
     const van = this.van, vp = van.pos, sp = van.speed;
-    this.town.geese.forEach((tr, k) => {
+    this.active.forEach((tr, k) => {
       const L = this.leaders[k], len = Math.hypot(tr.bx - tr.ax, tr.bz - tr.az);
       if (L.pause > 0) L.pause -= STEP;
       else {
@@ -41,7 +46,7 @@ export class Flocks {
     });
     const goal = new Vector3(), side = new Vector3();
     for (const g of this.list) {
-      const k = this.town.geese.indexOf(g.trail), L = this.leaders[k], tr = g.trail;
+      const k = this.active.indexOf(g.trail), L = this.leaders[k], tr = g.trail;
       const dx = tr.bx - tr.ax, dz = tr.bz - tr.az, len = Math.hypot(dx, dz);
       const t = Math.max(0, Math.min(1, L.t - (L.dir * g.index * 1.15) / len)), wob = Math.sin(g.index * 2.1 + t * 9) * 0.25;
       goal.set(tr.ax + dx * t - (dz / len) * wob, 0, tr.az + dz * t + (dx / len) * wob);

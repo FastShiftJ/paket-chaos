@@ -77,6 +77,7 @@ export const FX = {
   stern: (s, o, k) => { const f = 523 * [1, 1.26, 1.5, 2][Math.round(k * 3)]; s.tone({ f, dur: 0.5, type: 'triangle', vol: 0.28 }, o); s.tone({ f: f * 2, dur: 0.35, vol: 0.12, at: 0.02 }, o); s.noise({ type: 'highpass', f: 6000, dur: 0.2, vol: 0.06 }, o); },
   jubel: (s, o) => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => { s.tone({ f, dur: i === 5 ? 0.7 : 0.14, type: 'square', vol: 0.1, at: i * 0.11, lp: 3000 }, o); s.tone({ f: f / 2, dur: i === 5 ? 0.7 : 0.14, type: 'triangle', vol: 0.16, at: i * 0.11 }, o); }),
   schade: (s, o) => [311, 293, 277, 233].forEach((f, i) => s.tone({ f, dur: i === 3 ? 0.9 : 0.24, type: 'sawtooth', vol: 0.14, at: i * 0.27, lp: 900, vib: i === 3 ? 0.03 : 0 }, o)),
+  boe: (s, o) => { s.noise({ f: 420, to: 950, q: 1.6, dur: 1.5, vol: 0.95, attack: 0.6 }, o); s.noise({ f: 1500, to: 700, q: 3, dur: 1.2, vol: 0.26, attack: 0.5, at: 0.15 }, o); },
   /** Werkstatt: Ratsche, Hammer, fertig */
   schraub: (s, o) => { for (let i = 0; i < 7; i++) s.noise({ f: 2600, q: 5, dur: 0.03, vol: 0.35, at: i * 0.045 }, o); s.tone({ f: 880, dur: 0.3, type: 'triangle', vol: 0.24, at: 0.4 }, o); s.tone({ f: 1318, dur: 0.5, type: 'triangle', vol: 0.2, at: 0.48 }, o); },
   spray: (s, o) => { s.noise({ type: 'highpass', f: 2500, to: 5000, dur: 0.55, vol: 0.25, attack: 0.05 }, o); s.tone({ f: 990, dur: 0.4, type: 'triangle', vol: 0.18, at: 0.5 }, o); },

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { C, INK, Shape, ToonInstances, scatter, toonObject } from './toon';
+import { C, INK, Shape, ToonInstances, scatter, toonMaterial, toonObject } from './toon';
 import { LevelView, blobs, buffer, rects, signTexture } from './levelView';
 import { client, goose, house, landmark } from './buildings';
 import type { Prop } from '../sim/props';
@@ -21,6 +21,9 @@ export class TownView extends LevelView {
   private town: Town;
   private clients = {} as Record<PlaceId, THREE.Group>;
   private geese: ToonInstances;
+  private glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private lamps: Prop[];
+  private pools: THREE.InstancedMesh;
   private nav: ToonInstances;
   private beacon: THREE.Group;
   private route: { x: number; z: number }[] = [];
@@ -32,7 +35,11 @@ export class TownView extends LevelView {
     super(scene, sim.level, props);
     this.town = sim.town;
     this.ground(); this.buildings(); this.landmarks(); this.scenery();
-    this.geese = new ToonInstances(scene, goose().merge(), sim.flocks!.list.length);
+    this.geese = new ToonInstances(scene, goose().merge(), sim.town.geese.concat(sim.town.moreGeese).reduce((a, t) => a + t.count, 0));
+    // Lichtkreise unter den Laternen, nur nachts
+    this.lamps = sim.props.filter(p => p.def.kind === 'lamp');
+    this.pools = new THREE.InstancedMesh(new THREE.CircleGeometry(4.2, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd76a', transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }), this.lamps.length);
+    this.pools.frustumCulled = false; this.pools.visible = false; scene.add(this.pools);
     const chev = new Shape();
     for (const x of [-1, 1]) chev.box(1.15, 0.14, 0.42, C.orange, { p: [x * 0.38, 0, 0], r: [0, x * 0.72, 0] }, 0.05);
     this.nav = new ToonInstances(scene, chev.merge(), 16, false);
@@ -163,13 +170,26 @@ export class TownView extends LevelView {
   /** target = wohin die Pfeile zeigen, null = keine */
   updateTown(dt: number, time: number, target: PlaceId | null, party: boolean) {
     const van = this.sim.van;
+    const night = this.sim.twists.has('nacht');
+    // Navi leuchtet im Dunkeln von selbst
+    if (night !== this.pools.visible) { this.nav.fill.material = night ? this.glow : toonMaterial; (this.beacon.children[0] as THREE.Mesh).material = night ? this.glow : toonMaterial; }
+    this.pools.visible = night;
+    if (this.pools.visible) {
+      // umgefahrene Laternen gehen aus
+      this.lamps.forEach((l, i) => { const p = l.tracked.cur.p, up = this.pos.set(0, 1, 0).applyQuaternion(l.tracked.cur.q).y; this.pools.setMatrixAt(i, up > 0.8 ? this.mat.makeTranslation(p.x, 0.05, p.z) : this.mat.makeScale(0, 0, 0)); });
+      this.pools.instanceMatrix.needsUpdate = true;
+    }
+    let shown = 0;
     this.sim.flocks!.list.forEach((g, i) => {
+      // Ferne oder verdeckte Gänse sieht man nicht: gar nicht erst zeichnen
+      const ex = g.pos.x - van.pos.x, ez = g.pos.z - van.pos.z, far = ex * ex + ez * ez;
+      if (far > 65 * 65 || (far > 18 * 18 && ex * van.fwd.x + ez * van.fwd.z < 0 && !party)) return;
       const w = Math.sin(g.walk * 7), p = g.state === 'panic' || g.state === 'fly', f = p ? Math.sin(time * 40 + i) : 0;
       this.eul.set(p ? -0.35 : 0, g.yaw, g.state === 'walk' ? w * 0.13 : f * 0.2);
       this.pos.copy(g.pos); this.pos.y += g.state === 'walk' ? Math.abs(w) * 0.05 : p && g.state === 'panic' ? Math.abs(f) * 0.25 : 0;
-      this.geese.set(i, this.mat.compose(this.pos, this.quat.setFromEuler(this.eul), this.scl.set(1.15 + Math.abs(f) * 0.45, 1.15, 1.15)));
+      this.geese.set(shown++, this.mat.compose(this.pos, this.quat.setFromEuler(this.eul), this.scl.set(1.15 + Math.abs(f) * 0.45, 1.15, 1.15)));
     });
-    this.geese.commit();
+    this.geese.count = shown; this.geese.commit();
     for (const id of Object.keys(this.clients) as PlaceId[]) {
       const c = this.clients[id], near = target === id && van.pos.distanceTo(c.position) < 30, k = target === id && party ? 1 : near ? 0.45 : 0.08;
       const j = Math.abs(Math.sin(time * (k > 0.3 ? 8 : 3) + id.length));

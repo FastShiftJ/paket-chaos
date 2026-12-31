@@ -1,5 +1,5 @@
-import { JOBS, Job, JobResult } from '../sim/jobs';
-import { PLACES } from '../sim/town';
+import { CHAPTERS, JOBS, Job, JobResult, PER_CHAPTER, Twist } from '../sim/jobs';
+import { PLACES, PlaceId } from '../sim/town';
 import type { Save } from '../save';
 import { packageIcon, star, stars } from './icons';
 
@@ -26,35 +26,52 @@ function confetti(box: HTMLElement) {
   }
 }
 
-/** Auftragstafel. Texte stammen alle aus jobs.ts, nichts von außen. */
-export function showBoard(save: Save, pick: (j: Job) => void) {
+const SHORT: Record<PlaceId, string> = { depot: 'Depot', bakery: 'Bäckerei', villa: 'Villa', circus: 'Zirkus', site: 'Baustelle', lab: 'Labor' };
+const TWIST: Record<Twist, string> = { regen: 'Regen', sturm: 'Sturm', nacht: 'Nacht', gaense: 'Gänse' };
+const unlocked = (save: Save, j: Job) => save.stars >= j.unlock;
+
+/** Auftragstafel mit Kapiteln. Texte stammen alle aus jobs.ts, nichts von außen. */
+export function showBoard(save: Save, pick: (j: Job) => void, chapter = -1) {
   $('board-sum').innerHTML = `${save.stars} ${star(true)}`; $('board-shop').classList.toggle('new', save.canUpgrade);
+  // von selbst dort aufschlagen, wo es weitergeht
+  const next = JOBS.find(j => unlocked(save, j) && !save.data.jobs[j.id]) ?? JOBS.find(j => unlocked(save, j) && save.data.jobs[j.id].stars < 3) ?? JOBS[0];
+  if (chapter < 0) chapter = Math.floor(JOBS.indexOf(next) / PER_CHAPTER);
+  const tabs = $('board-tabs'); tabs.replaceChildren(...CHAPTERS.map((c, i) => {
+    const jobs = JOBS.slice(i * PER_CHAPTER, (i + 1) * PER_CHAPTER), got = jobs.reduce((a, j) => a + (save.data.jobs[j.id]?.stars ?? 0), 0), b = document.createElement('button');
+    b.className = `tab${i === chapter ? ' on' : ''}${jobs.some(j => unlocked(save, j)) ? '' : ' shut'}`; b.dataset.tab = String(i); b.setAttribute('aria-pressed', String(i === chapter));
+    b.innerHTML = `<b>${i + 1}<span>. ${c.name}</span></b><small>${got}/${PER_CHAPTER * 3} ${star(got > 0)}</small>`;
+    b.addEventListener('click', () => showBoard(save, pick, i)); return b;
+  }));
+  $('board-text').textContent = `${CHAPTERS[chapter].name}: ${CHAPTERS[chapter].text}`;
   const list = $('board-list'); list.replaceChildren();
   let first: HTMLButtonElement | null = null;
-  for (const j of JOBS) {
-    const p = PLACES[j.to], best = save.data.jobs[j.id], locked = save.stars < j.unlock, b = document.createElement('button');
+  JOBS.slice(chapter * PER_CHAPTER, (chapter + 1) * PER_CHAPTER).forEach((j, i) => {
+    const p = PLACES[j.stops[0].to], best = save.data.jobs[j.id], locked = !unlocked(save, j), b = document.createElement('button');
     b.className = 'offer'; b.disabled = locked; b.style.setProperty('--c', p.color); b.dataset.job = j.id;
-    b.innerHTML = `<span class="to">${p.name}${stars(best?.stars ?? 0)}</span><span class="t">${j.title}</span><span class="d">${locked ? `Noch gesperrt. Du brauchst ${j.unlock} ${j.unlock === 1 ? 'Stern' : 'Sterne'}.` : j.text}</span>`
-      + `<span class="i">${j.items.map(packageIcon).join('')}</span><span class="f"><b>bis ${Math.round(j.items.length * j.pay * 1.3)} €</b><b>${j.par} s</b></span>`;
-    b.querySelector('.i')!.classList.add('i');
+    const way = [...(j.from === 'depot' ? [] : [j.from]), ...j.stops.map(s => s.to)], goal = way.length === 1 ? p.name : way.length > 4 ? `Tour mit ${j.stops.length} Kunden` : way.map(x => SHORT[x]).join(' › ');
+    b.innerHTML = `<span class="to"><span><b>${chapter * PER_CHAPTER + i + 1}</b> ${goal}</span>${stars(best?.stars ?? 0)}</span><span class="t">${j.title}</span>`
+      + `<span class="d">${locked ? `Noch gesperrt. Du brauchst ${j.unlock} ${j.unlock === 1 ? 'Stern' : 'Sterne'}.` : j.text}</span>`
+      + `<span class="i">${j.items.map(packageIcon).join('')}</span>${j.twists.length ? `<span class="w">${j.twists.map(t => `<em class="${t}">${TWIST[t]}</em>`).join('')}</span>` : ''}`
+      + `<span class="f"><b>bis ${Math.round(j.items.length * j.pay * 1.3)} €</b><b>${j.par} s</b></span>`;
     b.addEventListener('click', () => pick(j));
     list.append(b);
-    if (!locked && (!best || best.stars < 3) && !first) first = b;
-  }
+    if (j === next) first = b;
+  });
   open('board', true); list.scrollTop = 0;
-  first?.focus({ preventScroll: true }); first?.scrollIntoView({ block: 'nearest' });
+  const f = first as HTMLButtonElement | null; f?.focus({ preventScroll: true }); f?.scrollIntoView({ block: 'nearest' });
 }
 
 const TITLES = ['Totalschaden!', 'Geschafft!', 'Gut gemacht!', 'Perfekt!'];
 export function showResult(job: Job, r: JobResult, best: boolean, before: number, save: Save) {
-  const p = PLACES[job.to];
+  const tour = job.stops.length > 1, who = tour ? 'Alle' : PLACES[job.stops[0].to].client, [is, gets, pays] = tour ? ['sind', 'bekommen', 'zahlen'] : ['ist', 'bekommt', 'zahlt'];
   $('res-title').textContent = TITLES[r.stars];
   $('res-stars').innerHTML = stars(r.stars);
   const time = `${r.time.toFixed(1).replace('.', ',')} s`;
-  $('res-text').textContent = r.stars === 3 ? `${p.client} ist begeistert: alles heil, und das in ${time}.`
-    : r.stars === 0 ? `${p.client} bekommt nichts Brauchbares und zahlt auch nichts.`
+  $('res-text').textContent = r.stars === 3 ? `${who} ${is} begeistert: alles heil, und das in ${time}.`
+    : r.stars === 0 ? `${who} ${gets} nichts Brauchbares und ${pays} auch nichts.`
     : r.quality < 0.99 ? `${time} unterwegs. Für drei Sterne muss alles heil ankommen, in höchstens ${r.par} s.`
     : `Alles heil, aber ${time} gebraucht. Drei Sterne gibt es bis ${r.par} s.`;
+  $('res-items').classList.toggle('many', r.items.length > 8);
   $('res-items').innerHTML = r.items.map(i => `<div class="${i.condition}">${packageIcon(i.kind)}${i.condition}<br>${i.pay} €</div>`).join('');
   const line = (a: string, b: string, c = '') => `<div class="${c}"><dt>${a}</dt><dd>${b}</dd></div>`;
   $('res-sum').innerHTML = line('Lohn', `${r.wage} €`) + (r.tip ? line('Trinkgeld', `+${r.tip} €`) : '') + (r.fine ? line('Gänse-Bußgeld', `−${r.fine} €`) : '') + line(best ? 'Neue Bestleistung' : 'Verdient', `${r.total} €`, 'sum');

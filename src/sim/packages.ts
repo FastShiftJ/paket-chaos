@@ -16,6 +16,8 @@ export class Package {
   squash = 0;
   readonly prevVel = new Vector3();
   grace = 0;
+  /** Nummer des Kunden auf der Tour */
+  stop = 0;
   hopTimer = 2;
   hopping = 0;
   offTime = 0;
@@ -29,7 +31,7 @@ export class Package {
   /** Restzeit des Zünders in Sekunden, null = tickt nicht */
   fuse: number | null = null;
 
-  constructor(world: RAPIER.World, readonly id: number, kind: PackageKind) {
+  constructor(world: RAPIER.World, readonly id: number, kind: PackageKind, slip = 1) {
     this.spec = PACKAGES[kind];
     const { size, mass, friction, restitution } = this.spec;
     const body = world.createRigidBody(
@@ -37,7 +39,7 @@ export class Package {
     );
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
-        .setMass(mass).setFriction(friction).setRestitution(restitution)
+        .setMass(mass).setFriction(friction * slip).setRestitution(restitution)
         .setRestitutionCombineRule(kind === 'bouncy' ? RAPIER.CoefficientCombineRule.Max : RAPIER.CoefficientCombineRule.Average)
         .setCollisionGroups(groups(GROUP.PACKAGE, ALL)),
       body,
@@ -57,6 +59,8 @@ export class PackageManager {
   ticking = true;
   /** Stufe der Spanngurte, 0 = keine */
   straps = 0;
+  /** Bei Regen rutschen die Pakete leichter */
+  slip = 1;
   private nextId = 1;
   private inv = new Quaternion();
   private tmp = new Vector3();
@@ -78,7 +82,7 @@ export class PackageManager {
   load(kinds: PackageKind[], fuse = 45) {
     this.clear();
     kinds.forEach((k, i) => {
-      const p = new Package(this.world, this.nextId++, k);
+      const p = new Package(this.world, this.nextId++, k, this.slip);
       if (k === 'ticking') p.fuse = fuse;
       this.list.push(p);
       this.findSlot(p);
@@ -143,9 +147,9 @@ export class PackageManager {
   }
 
   /** Alles von der Ladefläche zum Kunden werfen */
-  deliver(door: { x: number; y: number; z: number }) {
+  deliver(door: { x: number; y: number; z: number }, stop = 0) {
     let n = 0;
-    for (const p of this.list) if (p.state === 'loaded') {
+    for (const p of this.list) if (p.state === 'loaded' && p.stop === stop) {
       p.state = 'flying'; p.dest = new Vector3(door.x, door.y, door.z); p.t = 0; p.delay = 0.25 + n * 0.32;
       p.from.copy(p.tracked.cur.p); p.fromQ.copy(p.tracked.cur.q);
       p.tracked.body.setEnabled(false); n++;

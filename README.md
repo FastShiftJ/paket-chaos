@@ -11,7 +11,9 @@
 - `src/sim`: komplette Spielphysik ohne Grafik, läuft auch in Node
 - `src/sim/tuning.ts`: alle Stellschrauben für Fahrgefühl und Pakete
 - `src/sim/town.ts`: Stadtplan, Kunden, Hindernisse, Navi
-- `src/sim/jobs.ts`: alle Aufträge, Zeiten, Löhne und die Sterne-Wertung
+- `src/sim/jobs.ts`: alle 50 Level (5 Kapitel), Zeiten, Löhne und die Sterne-Wertung. Neue Level sind je eine Zeile:
+  Startort, Kunden mit Paketen, Texte, Zeit, Lohn, nötige Sterne, Zünder, Wetter
+- `src/render/weather.ts`: Regen, Sturm und Nacht
 - `src/render`, `src/ui`: Cel-Shading, Modelle, Kamera, Anzeige, Eingabe
 - `tests/probe.sh`, `tests/townProbe.ts`: Testfahrer verschiedener Temperamente, geben Messwerte aus
 
@@ -19,4 +21,4 @@
 - `src/audio`: Motor, Geräusche und Musik, alles im Code erzeugt
 - `src/save.ts`: Spielstand in localStorage
 
-Stand: alle drei Schritte umgesetzt (Teststrecke, Stadt mit Aufträgen, Upgrades, Ton und Menüs).
+Zeiten neuer Level messen: `npx tsx tests/townProbe.ts sanft 0 all 10-20` (Fahrer, Ausbaustufe, Teile, Level von-bis).

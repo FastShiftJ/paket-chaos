@@ -14,6 +14,7 @@ export class Hud {
     const box = $('cargo');
     box.replaceChildren(); this.cards.clear();
     $('arrows').replaceChildren(); this.arrows.clear();
+    box.classList.toggle('many', list.length > 6); box.style.setProperty('--n', String(list.length));
     for (const p of list) {
       const d = document.createElement('div');
       d.className = 'pkg'; d.title = p.spec.label;
@@ -31,7 +32,9 @@ export class Hud {
   job(d: Delivery, meters: number) {
     const on = d.phase !== 'idle' && !!d.job; this.show('job', on); if (!on) return;
     const set = (id: string, t: string) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
-    set('job-name', d.target!.name); set('job-dist', d.phase === 'driving' ? (d.atTarget ? 'Hier anhalten!' : `noch ${Math.round(meters / 5) * 5} m`) : d.phase === 'loading' ? 'wird beladen' : 'wird abgeladen');
+    set('job-name', (d.job!.stops.length > 1 ? `${d.stop + 1}/${d.job!.stops.length} ` : '') + d.target!.name);
+    // Auf Touren hervorheben, was hier abgegeben wird
+    for (const p of d.parcels) this.cards.get(p.id)?.classList.toggle('later', p.stop > d.stop); set('job-dist', d.phase === 'driving' ? (d.atTarget ? 'Hier anhalten!' : `noch ${Math.round(meters / 5) * 5} m`) : d.phase === 'loading' ? 'wird beladen' : 'wird abgeladen');
     set('job-clock', `${Math.floor(d.time / 60)}:${String(Math.floor(d.time % 60)).padStart(2, '0')}`);
     const n = d.time <= d.job!.par ? 3 : d.time <= d.job!.par * 1.6 ? 2 : 1, e = $('job-stars'); if (e.dataset.n !== String(n)) { e.dataset.n = String(n); e.innerHTML = stars(n); }
   }

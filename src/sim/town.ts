@@ -65,6 +65,10 @@ export class Town extends Level {
     { ax: -16, az: -87, bx: -19, bz: -69, count: 4 },
     { ax: -89, az: 62, bx: -107, bz: 64, count: 4 },
   ];
+  /** Zusätzliche Scharen in Leveln mit Gänsealarm; laufen nur von Gehweg zu Gehweg */
+  readonly moreGeese: GooseTrail[] = [
+    [-98, -30, 0], [-38, 30, 0], [50, 60, 0], [106, 22, 0], [106, -44, 0], [-70, -78, 1], [30, -78, 1], [-64, 0, 1], [27, 0, 1], [92, -78, 1],
+  ].map(([x, z, alongX], i) => ({ ax: alongX ? x : x - 6.5, az: alongX ? z - 6.5 : z, bx: alongX ? x + 1 : x + 6.5, bz: alongX ? z + 6.5 : z + 1, count: 3 + (i % 3) }));
   private nodes: Node[] = [];
   private edges: [number, number][] = [];
   private placeNode = {} as Record<PlaceId, number>;

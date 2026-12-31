@@ -42,6 +42,8 @@ export class Van {
   reversing = false;
   inWater = 0;
   tune = tuneVan(NO_UPGRADES);
+  /** Haftung der Straße: 1 = trocken */
+  wet = 1;
   /** Wird vor einer Rettung gerufen; die Rückgabe danach. So reist die Ladung mit. */
   onRescue?: () => () => void;
   /** geglättete lokale Beschleunigung, nur für die Optik */
@@ -237,7 +239,7 @@ export class Van {
 
       // Reibungskreis: Gesamtkraft ist durch Radlast begrenzt
       const offroad = this.level.isOffroad(contact.x, contact.z) ? 0.82 : 1;
-      const mu = VAN.grip * offroad * (!wh.front && brake > 0.6 ? VAN.gripRearBrake : 1);
+      const mu = VAN.grip * this.wet * offroad * (!wh.front && brake > 0.6 ? VAN.gripRearBrake : 1);
       const maxJ = mu * Math.max(wh.load, quarter * GRAVITY * 0.35) * dt;
       const total = Math.hypot(jLong, jLat);
       wh.slip = total > maxJ ? clamp(Math.abs(vLat) / 4 + (brake > 0.6 ? 0.4 : 0), 0, 1) : 0;
